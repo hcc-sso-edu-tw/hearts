@@ -10,7 +10,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Hearts">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20100%20100%22%3E%3Crect%20width%3D%22100%22%20height%3D%22100%22%20rx%3D%2222%22%20fill%3D%22%230a2b22%22/%3E%3Cpath%20d%3D%22M50%2078C26%2058%2015%2046%2015%2033C15%2023%2023%2017%2032%2017C40%2017%2047%2021%2050%2028C53%2021%2060%2017%2068%2017C77%2017%2085%2023%2085%2033C85%2046%2074%2058%2050%2078Z%22%20fill%3D%22%23d9b45a%22/%3E%3C/svg%3E" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon-180.png">
   <title>Hearts - Play with Friends</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20100%20100%22%3E%3Crect%20width%3D%22100%22%20height%3D%22100%22%20rx%3D%2222%22%20fill%3D%22%230a2b22%22/%3E%3Cpath%20d%3D%22M50%2078C26%2058%2015%2046%2015%2033C15%2023%2023%2017%2032%2017C40%2017%2047%2021%2050%2028C53%2021%2060%2017%2068%2017C77%2017%2085%2023%2085%2033C85%2046%2074%2058%2050%2078Z%22%20fill%3D%22%23d9b45a%22/%3E%3C/svg%3E" type="image/svg+xml">
   <style>
@@ -432,6 +432,18 @@ body.fourcolor .pt-suit.suit-D { color: #6fa8ff; }
 @media (min-width: 1100px) {
   :root { --hand-cw: 92px; --tcw: 82px; --mini-cw: 54px; }
 }
+#tt-ov{position:fixed;inset:0;z-index:5000;pointer-events:none}
+#tt-ov[hidden]{display:none}
+#tt-ov .tt-d{position:fixed;background:rgba(3,10,14,.76);pointer-events:auto}
+#tt-cap{position:fixed;pointer-events:auto;display:none}
+#tt-ring{position:fixed;border:2px solid #ecd18a;border-radius:14px;box-shadow:0 0 22px rgba(236,209,138,.55);pointer-events:none;animation:ttring 1.4s ease-in-out infinite}
+@keyframes ttring{50%{box-shadow:0 0 6px rgba(236,209,138,.3)}}
+#tt-bub{position:fixed;pointer-events:auto;background:rgba(9,24,30,.97);border:1px solid rgba(217,180,90,.6);border-radius:16px;padding:12px 14px;font-size:14.5px;line-height:1.5;color:#eef3f1;box-shadow:0 12px 34px rgba(0,0,0,.6);max-height:60dvh;overflow:auto}
+#tt-bub b{color:#ecd18a}#tt-bub .tt-h{font-size:12px;letter-spacing:.08em;color:#d9b45a;margin-bottom:3px}
+#tt-bub .tt-tip{margin-top:6px;font-size:12.5px;color:#9db2ab}#tt-bub .tt-b{margin-top:10px;display:flex;justify-content:flex-end}
+#tt-exit{position:fixed;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));pointer-events:auto;display:none;background:rgba(9,24,30,.9);z-index:5003}
+.card.tt-hint{box-shadow:0 0 0 3px #4fc58a,0 0 20px #4fc58a!important;animation:tthint 1.1s ease-in-out infinite}
+@keyframes tthint{50%{box-shadow:0 0 0 3px #4fc58a,0 0 6px #4fc58a}}
 </style>
 </head>
 <body>
@@ -480,6 +492,7 @@ body.fourcolor .pt-suit.suit-D { color: #6fa8ff; }
         </label>
         <div class="menu-buttons">
           <button id="btn-quick" class="btn primary" type="button">Play vs Computer</button>
+          <button id="btn-tut" class="btn" type="button">Tutorial · Learn by Playing</button>
           <button id="btn-create" class="btn" type="button">Create Room (play with friends)</button>
           <button id="btn-join" class="btn" type="button">Join Room</button>
           <div class="row2">
@@ -878,6 +891,7 @@ body.fourcolor .pt-suit.suit-D { color: #6fa8ff; }
       return d;
     }
     function shuffle(a) {
+      if (root.__ttDeck && a.length === 52) { const d = root.__ttDeck.slice(); root.__ttDeck = null; return d; }
       for (let i = a.length - 1; i > 0; i--) {
         const j = randInt(i + 1);
         const t = a[i]; a[i] = a[j]; a[j] = t;
@@ -1226,7 +1240,7 @@ body.fourcolor .pt-suit.suit-D { color: #6fa8ff; }
         g.phase = 'trickDone';
         g.trickWinner = best.seat;
         g.turn = best.seat;
-        setTimer(room, 'trick', TRICK_DELAY, () => resolveTrick(room));
+        if (root.__ttHold) { root.__ttResume = () => { root.__ttResume = null; resolveTrick(room); }; } else setTimer(room, 'trick', TRICK_DELAY, () => resolveTrick(room));
       } else {
         g.turn = (seat + 1) % 4;
         scheduleTurn(room);
@@ -1278,7 +1292,7 @@ body.fourcolor .pt-suit.suit-D { color: #6fa8ff; }
       }
       g.phase = 'roundEnd';
       g.autoNextAt = Date.now() + NEXT_ROUND_MS;
-      setTimer(room, 'next', NEXT_ROUND_MS, () => nextRound(room));
+      if (!root.__ttHold) setTimer(room, 'next', NEXT_ROUND_MS, () => nextRound(room));
     }
     function nextRound(room) {
       const g = room.game;
@@ -2228,6 +2242,23 @@ body.fourcolor .pt-suit.suit-D { color: #6fa8ff; }
         case 'join': this.tone(600, 0.1, { gain: 0.16 }); this.tone(800, 0.12, { gain: 0.16, delay: 0.08 }); break;
         case 'round': this.tone(440, 0.18, { gain: 0.18 }); this.tone(554, 0.18, { gain: 0.18, delay: 0.14 }); this.tone(659, 0.3, { gain: 0.18, delay: 0.28 }); break;
         case 'over': [523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.28, { gain: 0.2, delay: i * 0.16 })); break;
+        /* 黑桃 Q「甭」：低沉重击 + 短促噪声 */
+        case 'queen':
+          /* 警示感：低沉警报三连音 */
+          this.tone(220, 0.16, { type: 'square', gain: 0.45 });
+          this.tone(165, 0.18, { type: 'square', gain: 0.5, delay: 0.12 });
+          this.tone(110, 0.32, { type: 'sawtooth', gain: 0.55, delay: 0.26, slide: -40 });
+          this.tone(440, 0.1, { type: 'triangle', gain: 0.25, delay: 0.02 });
+          this.tone(330, 0.12, { type: 'triangle', gain: 0.28, delay: 0.14 });
+          break;
+        case 'heartsbreak':
+          /* 警示感：急促上升警报 + 定音 */
+          this.tone(523, 0.12, { type: 'square', gain: 0.4 });
+          this.tone(659, 0.12, { type: 'square', gain: 0.42, delay: 0.1 });
+          this.tone(784, 0.14, { type: 'square', gain: 0.45, delay: 0.2 });
+          this.tone(988, 0.28, { type: 'triangle', gain: 0.5, delay: 0.32 });
+          this.tone(392, 0.2, { type: 'sawtooth', gain: 0.28, delay: 0.36, slide: -120 });
+          break;
         default: break;
       }
     },
@@ -2448,6 +2479,14 @@ body.fourcolor .pt-suit.suit-D { color: #6fa8ff; }
     Sound.ensure(); Sound.play('click');
     afterEnter(await request('room:quick', { name, opts: gameOpts }, { text: 'Setting up your game' }));
   });
+  window.__ttApi = {
+    state: () => state,
+    leave: leaveRoom,
+    start: async (o) => {
+      const name = nameInput.value.trim() || 'You';
+      afterEnter(await request('room:quick', { name, opts: Object.assign({}, gameOpts, o) }, { text: 'Setting up the tutorial' }));
+    },
+  };
   $('#btn-create').addEventListener('click', async () => {
     const name = requireName(); if (!name) return;
     Sound.ensure(); Sound.play('click');
@@ -3086,6 +3125,7 @@ body.fourcolor .pt-suit.suit-D { color: #6fa8ff; }
   $('#btn-played').addEventListener('click', () => { if (state && state.game) { Sound.play('click'); showPlayed(); } });
 
   function recordStats(st) {
+    if (window.__ttActive) return;
     const g = st.game;
     if (!g.gameId || (g.phase !== 'roundEnd' && g.phase !== 'gameOver') || !g.rounds.length) return;
     const last = g.rounds[g.rounds.length - 1];
@@ -3151,7 +3191,12 @@ body.fourcolor .pt-suit.suit-D { color: #6fa8ff; }
     // Sound cues driven by state changes
     const pg = prev && prev.game;
     if (pg && pg.roundNo === g.roundNo) {
-      if (g.trick.length > pg.trick.length) Sound.play('card');
+      if (g.trick.length > pg.trick.length) {
+        const justPlayed = g.trick[g.trick.length - 1];
+        if (justPlayed && justPlayed.id === 'S12') Sound.play('queen');   // 黑桃 Q「甭」
+        else Sound.play('card');
+      }
+      if (!pg.heartsBroken && g.heartsBroken) Sound.play('heartsbreak'); // Hearts 打破
       if (g.phase === 'trickDone' && pg.phase !== 'trickDone') Sound.play(g.trickWinner === st.you ? 'win' : 'trick');
       if (g.phase === 'play' && g.turn === st.you && (pg.turn !== st.you || pg.phase !== 'play')) Sound.play('turn');
       if (pg.phase === 'pass' && g.phase !== 'pass') Sound.play('deal');
@@ -3161,6 +3206,7 @@ body.fourcolor .pt-suit.suit-D { color: #6fa8ff; }
   }
 
   function render(prev, st) {
+    if (window.__ttOnState) setTimeout(() => window.__ttOnState(prev, st), 0);
     updateChatVisibility(st);
     if (st.phase === 'lobby') {
       lastDealtRound = null; handKey = ''; selected = null;
@@ -3456,6 +3502,100 @@ body.fourcolor .pt-suit.suit-D { color: #6fa8ff; }
   }
   if (typeof document === 'undefined' || document.readyState === 'complete') run();
   else window.addEventListener('load', () => setTimeout(run, 50));
+})();
+</script>
+<script>
+(function(){
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const SY={C:'♣',D:'♦',S:'♠',H:'♥'},RL={11:'J',12:'Q',13:'K',14:'A'};
+const su=c=>c[0],rk=c=>+c.slice(1),pt=c=>su(c)=='H'?1:c=='S12'?13:0,nm=c=>(RL[rk(c)]||rk(c))+SY[su(c)];
+const cv=s=>s.split(' ').map(x=>({'♣':'C','♦':'D','♠':'S','♥':'H'})[x[0]]+({T:10,J:11,Q:12,K:13,A:14}[x[1]]||x[1]));
+const DEAL1=['♣2 ♣6 ♣Q ♦4 ♦9 ♦K ♠3 ♠8 ♠K ♥2 ♥7 ♥J ♥A','♣3 ♣7 ♣J ♣A ♦2 ♦6 ♦J ♠2 ♠6 ♠T ♥4 ♥9 ♥K','♣4 ♣9 ♣K ♦5 ♦8 ♦T ♦A ♠5 ♠9 ♠Q ♥3 ♥6 ♥T','♣5 ♣8 ♣T ♦3 ♦7 ♦Q ♠4 ♠7 ♠J ♠A ♥5 ♥8 ♥Q'].map(cv);
+function deal2(){const me=cv('♣A ♣K ♣Q ♦A ♦K ♦Q ♠A ♠K ♠Q ♥A ♥K ♥Q ♥J'),o=['C2'];
+  for(const s of 'CDSH')for(let r=2;r<=11;r++){const c=s+r;if(c!='C2'&&c!='H11')o.push(c)}
+  const h=[me,[],[],[]];o.forEach((c,i)=>h[1+i%3].push(c));return h}
+let L=0,active=false,intro=0,key='',done={},shownB=false,busy=false;
+const ov=document.createElement('div');ov.id='tt-ov';ov.hidden=true;
+ov.innerHTML='<div class="tt-d" id="tt-d0"></div><div class="tt-d" id="tt-d1"></div><div class="tt-d" id="tt-d2"></div><div class="tt-d" id="tt-d3"></div><div id="tt-cap"></div><div id="tt-ring"></div><div id="tt-bub"></div><button class="btn small ghost" id="tt-exit" type="button">✕ Exit tutorial</button>';
+document.body.append(ov);
+const D=[0,1,2,3].map(i=>$('#tt-d'+i)),ring=$('#tt-ring'),cap=$('#tt-cap'),bub=$('#tt-bub'),ex=$('#tt-exit');
+let cur=null;
+function rectOf(els){const rs=els.filter(Boolean).map(e=>e.getBoundingClientRect()).filter(r=>r.width);if(!rs.length)return null;
+  const p=8,l=Math.min(...rs.map(r=>r.left))-p,t=Math.min(...rs.map(r=>r.top))-p,r2=Math.max(...rs.map(r=>r.right))+p,b=Math.max(...rs.map(r=>r.bottom))+p;return{l,t,r:r2,b}}
+function place(){if(!cur)return;const W=innerWidth,H=innerHeight,R=cur.targets?rectOf(cur.targets()):null,set=(e,l,t,w,h)=>{e.style.cssText=`left:${l}px;top:${t}px;width:${Math.max(0,w)}px;height:${Math.max(0,h)}px`};
+  if(R){set(D[0],0,0,W,R.t);set(D[1],0,R.b,W,H-R.b);set(D[2],0,R.t,R.l,R.b-R.t);set(D[3],R.r,R.t,W-R.r,R.b-R.t);set(ring,R.l,R.t,R.r-R.l,R.b-R.t);ring.style.display='block';
+    set(cap,R.l,R.t,R.r-R.l,R.b-R.t);cap.style.display=cur.block?'block':'none'}
+  else{set(D[0],0,0,W,H);[1,2,3].forEach(i=>set(D[i],0,0,0,0));ring.style.display='none';cap.style.display='none'}
+  const bw=Math.min(340,W-20);bub.style.width=bw+'px';bub.style.left=(W-bw)/2+'px';bub.style.top=bub.style.bottom='auto';
+  const bh=bub.offsetHeight;let top;
+  if(!R)top=(H-bh)/2;else if(cur.top)top=64;else top=(R.t>H-R.b)?R.t-bh-12:R.b+12;
+  bub.style.top=Math.max(8,Math.min(H-bh-8,top))+'px'}
+function present(o){cur=o;ov.hidden=false;bub.style.cssText='display:block';
+  bub.innerHTML=`<div class="tt-h">${o.title||'🎓 Coach'}</div><div>${o.html}</div>`+(o.tip?`<div class="tt-tip">💡 ${o.tip}</div>`:'')+(o.btn?`<div class="tt-b"><button class="btn primary small" id="tt-next" type="button">${o.btn}</button></div>`:'');
+  const nb=$('#tt-next');if(nb)nb.onclick=()=>{o.on&&o.on()};place()}
+function hide(){cur=null;ov.hidden=false;D.forEach(d=>d.style.cssText='display:none');ring.style.display=cap.style.display='none';bub.innerHTML='';bub.style.cssText='display:none'}
+const cardEl=id=>$(`#hand .card[data-id="${id}"]`),hand=()=>$('#hand'),pbtn=()=>$('#btn-play');
+function danger(c){return c=='S12'?100:(su(c)=='S'&&rk(c)>12)?60+rk(c):su(c)=='H'?20+rk(c)*2:rk(c)}
+function advise(g){const l=g.legal.slice().sort((a,b)=>rk(a)-rk(b)),tr=g.trick;
+  if(L==2){if(!tr.length){const nh=l.filter(c=>su(c)!='H'),p=nh.length?nh:l;return{c:p[p.length-1],w:'You\'re leading. For the Moon, <b>lead your boss card</b> — the highest one left in its suit — so you <b>win the trick</b> and keep control.'}}
+    const s=l.filter(c=>su(c)==su(tr[0].id));return{c:s[s.length-1],w:`Play your <b>highest ${SY[su(tr[0].id)]}</b>. You want to <b>win every trick</b> — a single trick lost with a Heart in it ruins the plan.`}}
+  if(!tr.length){if(g.trickNo==1)return{c:'C2',w:'Rule: <b>whoever holds the 2♣ leads the first trick</b>, and must play it.'};
+    return{c:l[0],w:'You\'re <b>leading</b>. Lead a <b>low card</b>: low cards rarely win, so you rarely collect points.'}}
+  const f=su(tr[0].id);let w=tr[0];tr.forEach(t=>{if(su(t.id)==f&&rk(t.id)>rk(w.id))w=t});const same=l.filter(c=>su(c)==f);
+  if(same.length){const lo=same.filter(c=>rk(c)<rk(w.id)),tp=tr.reduce((s,t)=>s+pt(t.id),0);
+    if(lo.length)return{c:lo[lo.length-1],w:`The highest card so far is <b>${nm(w.id)}</b>. Play your <b>highest card that is still lower</b> — you won't win the trick, and you shed a big card safely.`};
+    if(tr.length==3&&!tp)return{c:same[same.length-1],w:'You\'re <b>last to play</b> and the trick has <b>no points</b>, so winning costs nothing. Dump a big card now!'};
+    return{c:same.find(c=>c!='S12')||same[0],w:'You have <b>nothing lower</b>, so you\'ll probably win this trick. Play your <b>smallest</b> card to limit the damage'+(tp?` (${tp} point${tp>1?'s':''} already on the table…)`:'')+'.'}}
+  const q=l.find(c=>c=='S12'),hs=l.filter(c=>su(c)=='H');
+  return{c:q||(hs.length?hs[hs.length-1]:l[l.length-1]),w:`You have <b>no ${SY[f]}</b>, so you may play anything! The best moment in Hearts: <b>dump your most dangerous card</b>${q?' (the Queen of Spades, 13 points!)':hs.length?' (your biggest Heart)':''} on whoever wins the trick.`}}
+const INTRO=()=>L==1?[
+ {html:'Welcome to Hearts! The goal: finish with the <b>LOWEST score</b>.<br>Every <b>♥ = 1 point</b>, the <b>Queen of Spades = 13 points</b>, everything else is free. I\'ll play a <b>real round</b> with you — follow the spotlight.',btn:'Let\'s go ▶'},
+ {t:()=>[$('#table')],html:'This is the table. Three computer players sit around you. Each <b>trick</b>, everyone plays one card — the <b>highest card of the suit that was led wins</b> the trick (and any points in it).',btn:'Next ▶'},
+ {t:()=>[hand()],html:'These are your 13 cards. When it\'s your turn, the cards you are <b>allowed</b> to play light up.',btn:'Next ▶'},
+ {t:()=>[$('#gb-hearts')],html:'This chip shows whether <b>Hearts are broken</b>. Until a Heart has been played, nobody may <i>lead</i> a Heart.',btn:'Next ▶',top:1}
+]:[
+ {html:'The wildest move in Hearts: <b>Shooting the Moon</b>.<br>If <b>one player takes every Heart AND the Queen of Spades</b> (all 26 points), they <b>score 0</b> and <b>each opponent gets +26</b>.',btn:'Next ▶'},
+ {t:()=>[hand()],html:'Look at your hand: <b>A-K-Q of every suit</b> plus the J♥. A monster! The plan is simple: <b>win every single trick</b>. (No passing this round.)',tip:'Only try it with a hand full of high cards.',btn:'Let\'s play ▶'}];
+function tick(){
+  if(!active)return;const st=window.__ttApi.state();if(!st||!st.game||busy){return}
+  const g=st.game,sel=$$('#hand .card.selected').map(e=>e.dataset.id);
+  $$('#hand .card.tt-hint').forEach(e=>e.classList.remove('tt-hint'));
+  const I=INTRO();if(intro<I.length){const s=I[intro],k='i'+intro;if(key!=k){key=k;present({t:s.t,targets:s.t,html:s.html,tip:s.tip,btn:s.btn,top:s.top,block:1,on:()=>{intro++;key='';tick()}})}return place()}
+  if(g.phase=='pass'){
+    if(g.passDone[st.you]){if(key!='w'){key='w';hide()}return}
+    const rec=[...g.hand].sort((a,b)=>danger(b)-danger(a)).slice(0,3);
+    if(sel.length<3){rec.forEach(c=>cardEl(c)&&cardEl(c).classList.add('tt-hint'));const k='p'+sel.length;
+      if(key!=k){key=k;present({targets:()=>[hand()],html:'Every round starts by <b>passing 3 cards to the player on your left</b> (you get 3 from your right).<br>Send away your <b>dangerous high cards</b>: big Hearts, and ♠A/♠K/♠Q that attract the Queen of Spades.<br>👉 <b>Tap 3 cards</b> — my suggestion glows green.',tip:'Tap a selected card again to un-select it.',top:1})}
+    }else if(key!='pg'){key='pg';present({targets:()=>[pbtn()],html:'Great, 3 cards selected. Now press the <b>Pass</b> button.',top:1})}
+    return place()}
+  if(g.phase=='play'&&g.turn==st.you){
+    if(L==1&&g.received.length&&g.trickNo==1&&!done.rec){if(key!='rec'){key='rec';present({targets:()=>[hand()],html:'The cards you received from the player on your right are <b>outlined in green</b>. Now the real play begins!',btn:'Start playing ▶',block:1,top:1,on:()=>{done.rec=1;key='';tick()}})}return place()}
+    const a=advise(g);
+    if(sel.length){const k='s'+g.trickNo+g.trick.length+sel[0];if(key!=k){key=k;present({targets:()=>[cardEl(sel[0]),pbtn()],html:'Selected! Now <b>press Play Card</b> (or tap the card again).',top:1})}}
+    else{a.c&&cardEl(a.c)&&cardEl(a.c).classList.add('tt-hint');const k='c'+g.trickNo+':'+g.trick.length;
+      if(key!=k){key=k;present({targets:()=>[cardEl(a.c)],html:(g.trickNo==1&&g.trick.length==0||g.trickNo==1&&L==2?'<b>Trick 1 of 13</b> — ':g.trick.length?'Your turn. On the table: '+g.trick.map(t=>nm(t.id)).join(' ')+'.<br>':'')+a.w+'<br>👉 <b>Tap the glowing card</b> to select it.',tip:L==2?`Penalty cards captured so far: ${(g.roundPoints||[])[st.you]||0} of 26.`:(g.trickNo==1?'You must follow the led suit if you can. No Hearts or Queen of Spades on the first trick.':''),top:1})}}
+    return place()}
+  if(g.phase=='trickDone'){const k='td'+g.trickNo;
+    if(key!=k){key=k;const tp=g.trick.reduce((s,t)=>s+pt(t.id),0),mine=g.trickWinner==st.you,w=g.trick.find(t=>t.seat==g.trickWinner).id,q=g.trick.some(t=>t.id=='S12'),hr=g.trick.some(t=>su(t.id)=='H');
+      let m=`<b>${mine?'You':st.seats[g.trickWinner].name}</b> won with <b>${nm(w)}</b> `+(tp?`and take${mine?'':'s'} <b>${tp} point${tp>1?'s':''}</b>${q?' (including the Queen of Spades!)':''}. `:'— no points, safe! ');
+      m+=L==2?(mine?(tp?'Exactly the plan — all yours! 🌙':'Trick won — keep going.'):'Uh-oh, someone else took a trick.'):(mine&&tp?'😖 Try playing lower next time.':mine?'👍':tp?'😏 Not you — nice!':'');
+      if(hr&&!shownB){shownB=true;m+='<br><b>Hearts are now broken</b>: anyone may lead a Heart from here on.'}
+      present({targets:()=>[$('#trick')],html:m,tip:g.trickNo==1&&L==1?'Think of whoever collects the most points as the loser — never be that player.':'',btn:g.trickNo==13?'Finish round ▶':'Next trick ▶',block:1,top:1,on:()=>{key='';window.__ttResume&&window.__ttResume()}})}
+    return place()}
+  if(g.phase=='roundEnd'||g.phase=='gameOver'){if(key!='end'){key='end';const last=g.rounds[g.rounds.length-1],sc=st.seats.map((s,i)=>`${i==st.you?'You':s.name} <b>${last.points[i]}</b>`).join(' | ');
+    if(L==1)present({title:'🎉 Round complete',html:`Scores (lower is better):<br>${sc}<br><br>You learned: ① follow suit ② lead low ③ dump danger cards when you're out of a suit ④ pass away big cards.<br>One big trick remains…`,btn:'Lesson 2: Shoot the Moon ▶',on:()=>next()});
+    else present({title:last.moon==st.you?'🌙 You shot the Moon!':'Round complete',html:(last.moon==st.you?'You captured all 13 Hearts and the Queen of Spades — you score <b>0</b> and every opponent gets <b>+26</b>!<br>':'')+sc+'<br><br>Remember: only go for it with a hand full of high cards. If an opponent wins even one Heart, you keep your penalty points instead.',tip:'You\'re ready! Press "Play vs Computer" for a real game.',btn:'Finish tutorial ✓',on:()=>exit()})}
+    return place()}
+  hide()}
+async function launch(l){L=l;intro=0;key='';done={};shownB=false;busy=true;
+  window.__ttDeck=(l==1?DEAL1:deal2()).flat();window.__ttHold=true;window.__ttActive=true;active=true;
+  hide();await window.__ttApi.start({passing:l==1,difficulty:'easy',jd:false,penaltyFirst:false});busy=false;ex.style.display='block';ov.hidden=false;tick()}
+async function next(){busy=true;hide();await window.__ttApi.leave();launch(2)}
+async function exit(){busy=true;active=false;window.__ttHold=false;window.__ttActive=false;window.__ttDeck=null;hide();ov.hidden=true;try{await window.__ttApi.leave()}catch(e){}busy=false}
+ex.onclick=exit;
+window.__ttOnState=()=>tick();setInterval(tick,300);addEventListener('resize',place);
+$('#btn-tut').addEventListener('click',()=>launch(1));
+window.__tt={advise,deal2,get cur(){return cur}};
 })();
 </script>
 </body>
