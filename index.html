@@ -520,7 +520,7 @@ body.fourcolor .pt-suit.suit-D { color: #6fa8ff; }
           <button id="btn-leave-lobby" class="btn ghost" type="button">Leave Room</button>
           <button id="btn-close-room" class="btn danger" type="button">Close Room</button>
         </div>
-        <p id="host-note" class="fine" hidden>You are the host. The game runs in this browser tab, so keep this page open (and your device awake) while everyone plays. Closing it ends the room.</p>
+        <p id="host-note" class="fine" hidden>You are the host. The game runs in this browser tab, so keep this page open (and your device awake) while everyone plays. Reloading restores the room, but closing it for good ends the room.</p>
       </div>
     </section>
 
@@ -630,10 +630,10 @@ body.fourcolor .pt-suit.suit-D { color: #6fa8ff; }
         </ul>
         <h4>Playing online</h4>
         <ul>
-          <li>The player who creates a room is the host: the game runs in the host's browser tab, so the host must keep the page open.</li>
+          <li>The player who creates a room is the host: the game runs in the host's browser tab, so the host should keep the page open. If the host reloads, the room is restored from that browser and friends reconnect automatically within about 30 seconds.</li>
           <li>Use the Chat button to message the other players.</li>
           <li>Empty seats can be filled with computer players. The host can do this from the waiting room.</li>
-          <li>If a friend loses connection they can reopen the page and rejoin with their hand restored. While they are away, the lowest legal card is played for them after a short delay.</li>
+          <li>If a friend loses connection they can reopen the page and rejoin with their hand restored. While they are away, the computer plays for them after a short delay, and hands the seat back as soon as they return.</li>
         </ul>
       </div>
       <div class="modal-actions"><button class="btn primary" data-close type="button">Close</button></div>
@@ -683,7 +683,7 @@ body.fourcolor .pt-suit.suit-D { color: #6fa8ff; }
         <label class="field"><span>Game ends at</span>
           <select id="opt-end"><option value="50">50 points</option><option value="100">100 points</option><option value="150">150 points</option></select>
         </label>
-        <label class="field"><span>Auto-play after (disconnected)</span>
+        <label class="field"><span>Computer takes over after (disconnected)</span>
           <select id="opt-auto"><option value="5">5 seconds</option><option value="8">8 seconds</option><option value="15">15 seconds</option><option value="30">30 seconds</option><option value="60">60 seconds</option></select>
         </label>
         <label class="field"><span>Room password</span><input id="opt-pw" type="text" maxlength="16" autocomplete="off" spellcheck="false" placeholder="None"></label>
@@ -1167,7 +1167,7 @@ body.fourcolor .pt-suit.suit-D { color: #6fa8ff; }
             const g2 = room.game;
             if (!g2 || g2.phase !== 'pass') return;
             room.seats.forEach((s, i) => {
-              if (s && !s.bot && !s.connected && !g2.passSel[i]) g2.passSel[i] = botPass(g2.hands[i], 'normal');
+              if (s && !s.bot && !s.connected && !g2.passSel[i]) { g2.passSel[i] = botPass(g2.hands[i], g2.opts.difficulty); s.aiActive = true; }
             });
             if (!finishPass(room)) scheduleTurn(room);
             broadcast(room);
@@ -1187,14 +1187,18 @@ body.fourcolor .pt-suit.suit-D { color: #6fa8ff; }
           if (s2 && s2.bot) playCard(room, g2.turn, chooseBotCard(g2, g2.turn));
         });
       } else if (s && !s.connected) {
-        g.autoAt = Date.now() + delayMs;
-        setTimer(room, 'turn', delayMs, () => {
+        // The first move waits for the configured delay (so a quick reconnect costs nothing);
+        // once the computer has taken over, it plays at normal computer speed.
+        const quick = !!s.aiActive;
+        const wait = quick ? Math.round((700 + randInt(800)) / SPEED) : delayMs;
+        g.autoAt = quick ? null : Date.now() + delayMs;
+        setTimer(room, 'turn', wait, () => {
           const g2 = room.game;
           if (!g2 || g2.phase !== 'play') return;
           const s2 = room.seats[g2.turn];
           if (s2 && !s2.connected) {
             const legal = legalCards(g2, g2.turn);
-            if (legal.length) playCard(room, g2.turn, lowest(legal));
+            if (legal.length) { s2.aiActive = true; playCard(room, g2.turn, chooseBotCard(g2, g2.turn)); }
           }
         });
       } else {
@@ -1286,6 +1290,72 @@ body.fourcolor .pt-suit.suit-D { color: #6fa8ff; }
       broadcast(room);
     }
 
+    /* ---- persistence: lets the host reload the page without losing the room ---- */
+    const SNAP_KEY = 'hearts_host_snapshot';
+    const SNAP_MAX_AGE = 6 * 3600 * 1000;
+    function persist(room) {
+      if (room.noPersist || rooms.get(room.code) !== room) return;
+      try {
+        const snap = {
+          savedAt: Date.now(),
+          room: {
+            code: room.code, phase: room.phase, hostSeat: room.hostSeat, solo: !!room.solo,
+            opts: room.opts, chat: room.chat, chatSeq: room.chatSeq, game: room.game,
+            seats: room.seats.map((x) => (x ? { name: x.name, token: x.token, bot: !!x.bot, ready: !!x.ready } : null)),
+          },
+        };
+        root.localStorage.setItem(SNAP_KEY, JSON.stringify(snap));
+      } catch (e) { /* storage unavailable or full */ }
+    }
+    function unpersist(room) {
+      try {
+        const o = JSON.parse(root.localStorage.getItem(SNAP_KEY) || 'null');
+        if (o && o.room && o.room.code === room.code) root.localStorage.removeItem(SNAP_KEY);
+      } catch (e) { /* ignore */ }
+    }
+    function loadSnapshot() {
+      try {
+        const o = JSON.parse(root.localStorage.getItem(SNAP_KEY) || 'null');
+        if (!o || !o.room || !Array.isArray(o.room.seats) || Date.now() - o.savedAt > SNAP_MAX_AGE) return null;
+        return o;
+      } catch (e) { return null; }
+    }
+    function restoreRoom(snap, hostClient) {
+      const d = snap && snap.room;
+      if (!d || !Array.isArray(d.seats) || rooms.has(String(d.code))) return null;
+      const hostData = d.seats[d.hostSeat];
+      if (!hostData || hostData.bot) return null;
+      const room = {
+        code: String(d.code), phase: d.phase === 'game' ? 'game' : 'lobby', seats: [null, null, null, null], hostSeat: d.hostSeat,
+        solo: !!d.solo, game: d.phase === 'game' ? d.game : null, timers: {}, chat: Array.isArray(d.chat) ? d.chat : [],
+        chatSeq: d.chatSeq || 0, opts: sanitizeOpts(d.opts, DEFAULT_OPTS),
+      };
+      if (room.phase === 'game' && !room.game) return null;
+      d.seats.forEach((x, i) => {
+        if (!x) return;
+        room.seats[i] = { name: x.name, token: x.token, sid: null, bot: !!x.bot, connected: !!x.bot, ready: x.bot ? true : !!x.ready, graceTimer: null };
+      });
+      if (room.game) room.game.opts = room.opts;
+      const hs = room.seats[room.hostSeat];
+      hs.sid = hostClient.id; hs.connected = true; hs.ready = true;
+      hostClient.data.code = room.code; hostClient.data.seat = room.hostSeat;
+      rooms.set(room.code, room);
+      if (room.phase === 'lobby') {
+        // guests get a little longer than usual to find the restored host again
+        room.seats.forEach((x, i) => {
+          if (!x || x.bot || i === room.hostSeat) return;
+          x.graceTimer = setTimeout(() => { x.graceTimer = null; if (!x.connected && room.seats[i] === x) removeSeat(room, i); }, 45000);
+        });
+      } else {
+        const g = room.game;
+        if (g.phase === 'trickDone') setTimer(room, 'trick', TRICK_DELAY, () => resolveTrick(room));
+        else if (g.phase === 'roundEnd') { g.autoNextAt = Date.now() + NEXT_ROUND_MS; setTimer(room, 'next', NEXT_ROUND_MS, () => nextRound(room)); }
+        else scheduleTurn(room);
+      }
+      broadcast(room);
+      return room;
+    }
+
     /* ---- views ---- */
     function gameView(room, idx) {
       const g = room.game;
@@ -1339,6 +1409,7 @@ body.fourcolor .pt-suit.suit-D { color: #6fa8ff; }
       return st;
     }
     function broadcast(room) {
+      persist(room);
       room.seats.forEach((seat, idx) => {
         if (!seat || seat.bot || !seat.connected) return;
         const c = getClient(seat.sid);
@@ -1348,7 +1419,7 @@ body.fourcolor .pt-suit.suit-D { color: #6fa8ff; }
 
     /* ---- rooms ---- */
     function createRoom(code) {
-      const room = { code, phase: 'lobby', seats: [null, null, null, null], hostSeat: -1, game: null, timers: {}, chat: [], chatSeq: 0, opts: Object.assign({}, DEFAULT_OPTS) };
+      const room = { code, phase: 'lobby', seats: [null, null, null, null], hostSeat: -1, game: null, timers: {}, chat: [], chatSeq: 0, solo: false, opts: Object.assign({}, DEFAULT_OPTS) };
       rooms.set(code, room);
       return room;
     }
@@ -1356,6 +1427,7 @@ body.fourcolor .pt-suit.suit-D { color: #6fa8ff; }
       Object.keys(room.timers).forEach((k) => clearTimer(room, k));
       room.seats.forEach((s) => { if (s) { if (s.graceTimer) clearTimeout(s.graceTimer); unbind(s.sid); } });
       rooms.delete(room.code);
+      unpersist(room);
     }
     function closeRoom(room, message) {
       room.seats.forEach((s, i) => {
@@ -1466,6 +1538,7 @@ body.fourcolor .pt-suit.suit-D { color: #6fa8ff; }
       seat.connected = true;
       client.data.code = room.code;
       client.data.seat = idx;
+      seat.aiActive = false;
       if (room.game) scheduleTurn(room);
       ack({ ok: true, code: room.code });
       client.emit('chat:history', room.chat.slice());
@@ -1614,6 +1687,7 @@ body.fourcolor .pt-suit.suit-D { color: #6fa8ff; }
       hostCreate(client, name, code, solo, opts) {
         const room = createRoom(code);
         room.opts = sanitizeOpts(opts, DEFAULT_OPTS);
+        room.solo = !!solo;
         if (solo) room.opts.password = '';
         const seat = addPlayer(room, name, client);
         if (solo) { fillBots(room, true); startGame(room); }
@@ -1642,7 +1716,14 @@ body.fourcolor .pt-suit.suit-D { color: #6fa8ff; }
       dispose() {
         Array.from(rooms.values()).forEach(deleteRoom);
       },
+      loadSnapshot,
+      restore: restoreRoom,
       _rooms: rooms,
+      _test: {
+        legalCards, trickPoints, chooseBotCard, botPass, makeDeck, shuffle, dealRound, finishPass, playCard,
+        resolveTrick, endRound, nextRound, scheduleTurn, startGame, clearTimer, createRoom, deleteRoom,
+        DEFAULT_OPTS, SNAP_KEY,
+      },
     };
   })();
 
@@ -1897,7 +1978,7 @@ body.fourcolor .pt-suit.suit-D { color: #6fa8ff; }
           if (res && res.ok) { reconnecting = false; setStatus('online'); return; }
           if (res && res.gone) break;
         } catch (e) {
-          if (e && e.type === 'peer-unavailable') break;   // host is gone
+          if (e && e.type === 'peer-unavailable' && attempt >= 12) break;   // host is gone (a reloading host gets about 30s to return)
         }
       }
       if (!reconnecting) return;
@@ -1924,13 +2005,49 @@ body.fourcolor .pt-suit.suit-D { color: #6fa8ff; }
       });
     }
 
+    /* ---------- host reload recovery ---------- */
+    async function hostResume(p, ack) {
+      const gone = (msg) => { store.del('hearts_role'); return ack({ ok: false, gone: true, error: msg }); };
+      const snap = Engine.loadSnapshot();
+      const hs = snap && snap.room.seats[snap.room.hostSeat];
+      if (!snap || String(snap.room.code) !== String(p.code) || !hs || hs.token !== p.token) {
+        return gone('You were hosting that game, but it could not be restored.');
+      }
+      let np = null;
+      if (!snap.room.solo) {
+        setStatus('connecting');
+        for (let i = 0; i < 6 && !np; i++) {
+          try { np = await openPeer(PEER_PREFIX + snap.room.code); }
+          catch (e) {
+            if (e && e.type === 'unavailable-id') { await sleep(2500); continue; }   // the old connection may linger briefly
+            setStatus('online');
+            return ack({ ok: false, error: errText(e) });
+          }
+        }
+        if (!np) { setStatus('online'); return gone('Could not reclaim the room code. Please create a new room.'); }
+        peer = np;
+        np.on('connection', onGuestConnection);
+        np.on('disconnected', () => { if (mode !== 'host' || peer !== np) return; setStatus('connecting'); try { np.reconnect(); } catch (e) { /* */ } });
+        np.on('open', () => { if (mode === 'host') setStatus('online'); });
+        np.on('error', (e) => {
+          const t = e && e.type;
+          if (t === 'network' || t === 'server-error' || t === 'socket-error' || t === 'socket-closed') setStatus('connecting');
+        });
+        watchHostClients();
+        requestWakeLock();
+      }
+      mode = 'host';
+      setStatus('online');
+      store.set('hearts_role', 'host');
+      const room = Engine.restore(snap, local);
+      if (!room) { teardown(); return gone('The saved room could not be restored.'); }
+      ack({ ok: true, code: room.code });
+    }
+
     async function resume(p, ack) {
       const role = store.get('hearts_role');
       if (mode === 'host' || mode === 'guest') return ack({ ok: true, code: p.code });
-      if (role === 'host') {
-        store.del('hearts_role');
-        return ack({ ok: false, gone: true, error: 'You were hosting that game. A hosted room ends when its page is closed or reloaded.' });
-      }
+      if (role === 'host') return hostResume(p, ack);
       const code = String(p.code || '');
       if (!/^\d{6}$/.test(code) || !p.token) return ack({ ok: false, gone: true, error: 'Your previous room is no longer available.' });
       setStatus('connecting');
@@ -2523,7 +2640,7 @@ body.fourcolor .pt-suit.suit-D { color: #6fa8ff; }
       o.jd ? 'Jack of Diamonds -10' : null,
       o.penaltyFirst ? 'Penalty cards allowed on first trick' : null,
       'Computer: ' + cap(o.difficulty),
-      'Auto-play after ' + o.autoDelay + 's',
+      'Computer takes over after ' + o.autoDelay + 's',
       o.hasPassword ? 'Password protected' : null,
     ].filter(Boolean).join(' · ') : '';
     $('#host-note').hidden = !isHost;
@@ -2816,7 +2933,7 @@ body.fourcolor .pt-suit.suit-D { color: #6fa8ff; }
       } else {
         const waiting = st.seats.map((s, i) => (g.passDone[i] ? null : s.name)).filter(Boolean);
         const left = secsLeft();
-        msg = 'Waiting for ' + waiting.join(', ') + ' to pass.' + (left !== null ? ' Auto-pass in ' + left + 's.' : '');
+        msg = 'Waiting for ' + waiting.join(', ') + ' to pass.' + (left !== null ? ' The computer passes for them in ' + left + 's.' : '');
       }
     } else if (g.phase === 'play') {
       if (g.turn === st.you) {
@@ -2825,7 +2942,7 @@ body.fourcolor .pt-suit.suit-D { color: #6fa8ff; }
         mine = true;
       } else if (!st.seats[g.turn].connected) {
         const left = secsLeft();
-        msg = name(g.turn) + ' is disconnected.' + (left !== null ? ' Auto-play in ' + left + 's.' : '');
+        msg = name(g.turn) + ' is disconnected.' + (left !== null ? ' The computer takes over in ' + left + 's.' : ' The computer is playing for them.');
       } else msg = 'Waiting for ' + name(g.turn) + ' to play.';
     } else if (g.phase === 'trickDone') {
       const pts = g.trick.reduce((a, t) => a + (t.id[0] === 'H' ? 1 : t.id === 'S12' ? 13 : (st.opts && st.opts.jd && t.id === 'D11') ? -10 : 0), 0);
@@ -3078,5 +3195,268 @@ body.fourcolor .pt-suit.suit-D { color: #6fa8ff; }
   if (session) setLoading(true, 'Rejoining your game');
 })();
   </script>
+<script>
+/* Self-tests for the rules engine. Open the page with ?test to run them (results show on screen and in the console). */
+(() => {
+  if (!/[?&]test(?:[=&]|$)/.test(location.search)) return;
+  const E = window.HeartsNet && window.HeartsNet.Engine;
+  const T = E && E._test;
+  if (!T) { console.error('Engine test hooks are missing.'); return; }
+
+  const tests = [];
+  const test = (name, fn) => tests.push({ name, fn });
+  const eq = (a, b, msg) => {
+    const x = JSON.stringify(a), y = JSON.stringify(b);
+    if (x !== y) throw new Error((msg ? msg + ': ' : '') + 'expected ' + y + ' but got ' + x);
+  };
+  const ok = (c, msg) => { if (!c) throw new Error(msg || 'assertion failed'); };
+  const sorted = (a) => a.slice().sort();
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const clearAll = (room) => Object.keys(room.timers).forEach((k) => T.clearTimer(room, k));
+
+  let seq = 0;
+  function newRoom(opts) {
+    const room = T.createRoom('9' + String(90000 + (++seq)));
+    room.noPersist = true;
+    room.opts = Object.assign({}, T.DEFAULT_OPTS, opts || {});
+    room.seats = [0, 1, 2, 3].map((i) => ({ name: 'Bot ' + i, bot: true, connected: true, ready: true, sid: null, token: null, graceTimer: null }));
+    room.hostSeat = 0;
+    return room;
+  }
+  function startRoom(opts) {
+    const room = newRoom(opts);
+    T.startGame(room);
+    clearAll(room);
+    return room;
+  }
+  const stub = (hand, trick, extra) => Object.assign({
+    hands: [hand, [], [], []], trick: (trick || []).map((id, i) => ({ seat: i + 1, id })),
+    trickNo: 2, heartsBroken: false, opts: { penaltyFirst: false },
+  }, extra || {});
+
+  /* ----- deck ----- */
+  test('deck has 52 unique cards', () => { eq(new Set(T.makeDeck()).size, 52); });
+  test('shuffle keeps every card', () => { eq(sorted(T.shuffle(T.makeDeck())), sorted(T.makeDeck())); });
+
+  /* ----- legal plays ----- */
+  test('the 2 of Clubs must lead the first trick', () => { eq(T.legalCards(stub(['H5', 'C2', 'S3'], [], { trickNo: 1 }), 0), ['C2']); });
+  test('must follow suit on the first trick', () => { eq(sorted(T.legalCards(stub(['C9', 'H3', 'C3'], ['C5'], { trickNo: 1 }), 0)), ['C3', 'C9']); });
+  test('no penalty cards on the first trick when you have a safe card', () => {
+    eq(T.legalCards(stub(['H3', 'S12', 'D4'], ['C5'], { trickNo: 1 }), 0), ['D4']);
+  });
+  test('penalty cards allowed on the first trick when you have nothing else', () => {
+    eq(sorted(T.legalCards(stub(['H3', 'S12'], ['C5'], { trickNo: 1 }), 0)), ['H3', 'S12']);
+  });
+  test('penalty-first option allows hearts on the first trick', () => {
+    eq(sorted(T.legalCards(stub(['H3', 'D4'], ['C5'], { trickNo: 1, opts: { penaltyFirst: true } }), 0)), ['D4', 'H3']);
+  });
+  test('cannot lead hearts before they are broken', () => { eq(T.legalCards(stub(['H3', 'D4'], []), 0), ['D4']); });
+  test('may lead hearts when holding only hearts', () => { eq(sorted(T.legalCards(stub(['H3', 'H9'], []), 0)), ['H3', 'H9']); });
+  test('may lead hearts once broken', () => { eq(sorted(T.legalCards(stub(['H3', 'D4'], [], { heartsBroken: true }), 0)), ['D4', 'H3']); });
+  test('must follow suit after the first trick', () => { eq(sorted(T.legalCards(stub(['D4', 'H3', 'D9'], ['D2']), 0)), ['D4', 'D9']); });
+  test('may play anything when void in the led suit', () => { eq(sorted(T.legalCards(stub(['H3', 'S4'], ['D2']), 0)), ['H3', 'S4']); });
+
+  /* ----- trick points ----- */
+  const tr = (ids) => ids.map((id, i) => ({ seat: i, id }));
+  test('hearts are 1 point, Queen of Spades 13', () => { eq(T.trickPoints(tr(['H2', 'H3', 'S12', 'C5']), false), 15); });
+  test('Jack of Diamonds is minus 10 only when enabled', () => {
+    eq(T.trickPoints(tr(['D11', 'H2', 'S12', 'C5']), false), 14);
+    eq(T.trickPoints(tr(['D11', 'H2', 'S12', 'C5']), true), 4);
+  });
+
+  /* ----- playing a trick ----- */
+  test('highest card of the led suit wins and takes the points', () => {
+    const room = startRoom({ passing: false });
+    const g = room.game;
+    g.phase = 'play'; g.trickNo = 2; g.turn = 2; g.trick = []; g.heartsBroken = false;
+    g.hands = [['D3', 'H9'], ['C14', 'D4'], ['C2', 'S3'], ['C12', 'H4']];
+    g.roundPoints = [0, 0, 0, 0]; g.captured = [[], [], [], []];
+    try {
+      eq(T.playCard(room, 2, 'C2'), null); clearAll(room);
+      eq(T.playCard(room, 3, 'C12'), null); clearAll(room);
+      eq(T.playCard(room, 0, 'H9'), null); clearAll(room);      // off-suit, must not win
+      eq(T.playCard(room, 1, 'C14'), null); clearAll(room);
+      eq(g.phase, 'trickDone'); eq(g.trickWinner, 1);
+      T.clearTimer(room, 'trick'); T.resolveTrick(room); clearAll(room);
+      eq(g.roundPoints[1], 1); eq(g.turn, 1); eq(g.phase, 'play');
+    } finally { clearAll(room); T.deleteRoom(room); }
+  });
+  test('illegal plays are rejected', () => {
+    const room = startRoom({ passing: false });
+    const g = room.game;
+    g.phase = 'play'; g.trickNo = 2; g.turn = 2; g.trick = [];
+    g.hands = [['D3', 'H9'], ['C14', 'D4'], ['C2', 'S3'], ['C12', 'H4']];
+    try {
+      ok(typeof T.playCard(room, 1, 'C14') === 'string', 'out of turn');
+      ok(typeof T.playCard(room, 2, 'C14') === 'string', 'card not in hand');
+      eq(T.playCard(room, 2, 'C2'), null); clearAll(room);
+      ok(typeof T.playCard(room, 3, 'H4') === 'string', 'must follow suit');
+    } finally { clearAll(room); T.deleteRoom(room); }
+  });
+
+  /* ----- round and game scoring ----- */
+  function scoreRound(opts, totals, points, captured) {
+    const room = startRoom(Object.assign({ passing: false }, opts));
+    const g = room.game;
+    g.totals = totals; g.rounds = []; g.roundPoints = points; g.captured = captured || [[], [], [], []];
+    T.endRound(room); clearAll(room);
+    return { room, g };
+  }
+  test('normal round adds the points to the totals', () => {
+    const { room, g } = scoreRound({}, [0, 0, 0, 0], [13, 9, 4, 0]);
+    try { eq(g.totals, [13, 9, 4, 0]); eq(g.phase, 'roundEnd'); } finally { T.deleteRoom(room); }
+  });
+  test('shooting the moon: shooter scores 0, everyone else 26', () => {
+    const cap = [[], [], ['S12'].concat(Array.from({ length: 13 }, (_, i) => 'H' + (i + 2))), []];
+    const { room, g } = scoreRound({}, [0, 0, 0, 0], [0, 0, 26, 0], cap);
+    try { eq(g.rounds[0].points, [26, 26, 0, 26]); eq(g.rounds[0].moon, 2); eq(g.totals, [26, 26, 0, 26]); } finally { T.deleteRoom(room); }
+  });
+  test('game ends with a single lowest score', () => {
+    const { room, g } = scoreRound({ endScore: 50 }, [10, 50, 60, 70], [0, 0, 0, 0]);
+    try { eq(g.phase, 'gameOver'); eq(g.winners, [0]); } finally { T.deleteRoom(room); }
+  });
+  test('tied lowest score plays another round', () => {
+    const { room, g } = scoreRound({ endScore: 50 }, [50, 50, 60, 70], [0, 0, 0, 0]);
+    try { eq(g.phase, 'roundEnd'); eq(g.tie, true); } finally { T.deleteRoom(room); }
+  });
+
+  /* ----- computer players play whole games legally ----- */
+  function simGame(diff) {
+    const room = startRoom({ difficulty: diff, endScore: 50, passing: true });
+    const g = room.game;
+    let rounds = 0;
+    try {
+      while (g.phase !== 'gameOver' && rounds < 40) {
+        if (g.phase === 'pass') {
+          const before = [].concat(...g.hands);
+          ok(T.finishPass(room), 'passing should complete'); clearAll(room);
+          g.hands.forEach((h) => eq(h.length, 13, 'hand size after passing'));
+          eq(sorted([].concat(...g.hands)), sorted(before), 'passing keeps the deck intact');
+        }
+        let guard = 0;
+        while (g.phase === 'play' && guard++ < 60) {
+          const seat = g.turn;
+          const card = T.chooseBotCard(g, seat);
+          ok(T.legalCards(g, seat).includes(card), diff + ' chose an illegal card ' + card);
+          eq(T.playCard(room, seat, card), null, 'playCard'); clearAll(room);
+          if (g.phase === 'trickDone') { T.clearTimer(room, 'trick'); T.resolveTrick(room); clearAll(room); }
+        }
+        if (g.phase !== 'roundEnd' && g.phase !== 'gameOver') throw new Error('stuck in phase ' + g.phase);
+        rounds += 1;
+        eq(sorted(g.played), sorted(T.makeDeck()), 'every card is played exactly once');
+        const r = g.rounds[g.rounds.length - 1];
+        eq(r.points.reduce((a, b) => a + b, 0), r.moon === null ? 26 : 78, 'round points total');
+        if (g.phase === 'roundEnd') { T.nextRound(room); clearAll(room); }
+      }
+      ok(g.phase === 'gameOver', 'the game should finish');
+    } finally { clearAll(room); T.deleteRoom(room); }
+  }
+  ['easy', 'normal', 'hard'].forEach((diff) => test('computer (' + diff + ') plays 5 complete legal games with correct scoring', () => {
+    for (let n = 0; n < 5; n++) simGame(diff);
+  }));
+
+  /* ----- disconnected players are played for by the computer ----- */
+  test('computer plays a legal card for a disconnected player', async () => {
+    const room = startRoom({ passing: false });
+    const g = room.game;
+    try {
+      room.opts.autoDelay = 0.05;                        // 50 ms for the test
+      const s = room.seats[g.turn];
+      s.bot = false; s.connected = false; s.aiActive = false;
+      T.scheduleTurn(room);
+      await sleep(250);
+      eq(s.aiActive, true, 'seat flagged as computer controlled');
+      ok(g.trick.length >= 1, 'a card was played for the disconnected player');
+    } finally { clearAll(room); T.deleteRoom(room); }
+  });
+  test('computer passes cards for a disconnected player', async () => {
+    const room = startRoom({ passing: true });
+    const g = room.game;
+    try {
+      eq(g.phase, 'pass');
+      room.opts.autoDelay = 0.05;
+      const s = room.seats[1];
+      s.bot = false; s.connected = false; s.aiActive = false;
+      g.passSel[1] = null;
+      T.scheduleTurn(room);
+      await sleep(250);
+      ok(g.phase !== 'pass', 'passing finished');
+      eq(s.aiActive, true);
+    } finally { clearAll(room); T.deleteRoom(room); }
+  });
+
+  /* ----- host reload recovery ----- */
+  test('stale snapshots are ignored', () => {
+    const backup = localStorage.getItem(T.SNAP_KEY);
+    try {
+      localStorage.setItem(T.SNAP_KEY, JSON.stringify({ savedAt: Date.now() - 1e9, room: { seats: [] } }));
+      eq(E.loadSnapshot(), null);
+    } finally { if (backup === null) localStorage.removeItem(T.SNAP_KEY); else localStorage.setItem(T.SNAP_KEY, backup); }
+  });
+  test('the host room and game survive a reload (snapshot and restore)', () => {
+    const backup = localStorage.getItem(T.SNAP_KEY);
+    const mk = (id) => ({ id, data: { code: null, seat: null }, emit() {} });
+    const f1 = mk('test-host-1'), f2 = mk('test-host-2');
+    E.attach(f1); E.attach(f2);
+    let room = null, rest = null;
+    try {
+      const r = E.hostCreate(f1, 'Tester', '990000', true, { passing: false });
+      room = E._rooms.get('990000');
+      clearAll(room);
+      const snap = E.loadSnapshot();
+      ok(snap, 'a snapshot was written');
+      eq(snap.room.code, '990000'); eq(snap.room.solo, true);
+      const hands = JSON.stringify(room.game.hands);
+      T.deleteRoom(room); room = null;                   // simulate the page being closed
+      eq(E.loadSnapshot(), null, 'closing a room clears its snapshot');
+      rest = E.restore(snap, f2);
+      ok(rest, 'room restored');
+      clearAll(rest);
+      eq(JSON.stringify(rest.game.hands), hands, 'hands are identical');
+      eq(rest.phase, 'game'); eq(rest.seats[0].token, r.token); eq(rest.seats[0].connected, true);
+      eq(rest.seats[1].bot, true); eq(f2.data.code, '990000'); eq(f2.data.seat, 0);
+    } finally {
+      if (room) { clearAll(room); T.deleteRoom(room); }
+      if (rest) { clearAll(rest); T.deleteRoom(rest); }
+      E.forget(f1); E.forget(f2);
+      if (backup === null) localStorage.removeItem(T.SNAP_KEY); else localStorage.setItem(T.SNAP_KEY, backup);
+    }
+  });
+
+  /* ----- runner ----- */
+  async function run() {
+    const results = [];
+    for (const t of tests) {
+      try { await t.fn(); results.push({ name: t.name, ok: true }); }
+      catch (e) { results.push({ name: t.name, ok: false, err: String((e && e.message) || e) }); }
+    }
+    const failed = results.filter((r) => !r.ok);
+    window.__heartsTestResults = results;
+    console.log('Hearts self-tests: ' + (results.length - failed.length) + '/' + results.length + ' passed');
+    failed.forEach((r) => console.error('FAIL: ' + r.name + ' - ' + r.err));
+    if (typeof document === 'undefined') return;
+    const box = document.createElement('div');
+    box.style.cssText = 'position:fixed;inset:0;z-index:200;background:rgba(2,8,10,.96);color:#eef3f1;overflow:auto;padding:20px;font:14px/1.6 ui-monospace,Menlo,Consolas,monospace';
+    const title = document.createElement('div');
+    title.style.cssText = 'font-size:20px;font-weight:700;margin-bottom:12px;color:' + (failed.length ? '#ff9c97' : '#4fc58a');
+    title.textContent = 'Self-tests: ' + (results.length - failed.length) + ' of ' + results.length + ' passed';
+    box.append(title);
+    results.forEach((r) => {
+      const line = document.createElement('div');
+      line.style.color = r.ok ? '#9db2ab' : '#ff9c97';
+      line.textContent = (r.ok ? 'PASS  ' : 'FAIL  ') + r.name + (r.ok ? '' : '  -  ' + r.err);
+      box.append(line);
+    });
+    const close = document.createElement('button');
+    close.textContent = 'Close';
+    close.style.cssText = 'margin-top:16px;padding:8px 16px;font:inherit;cursor:pointer';
+    close.addEventListener('click', () => box.remove());
+    box.append(close);
+    document.body.append(box);
+  }
+  if (typeof document === 'undefined' || document.readyState === 'complete') run();
+  else window.addEventListener('load', () => setTimeout(run, 50));
+})();
+</script>
 </body>
 </html>
