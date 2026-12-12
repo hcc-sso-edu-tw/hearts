@@ -394,6 +394,11 @@ body.fourcolor .pt-suit.suit-D { color: #6fa8ff; }
 @keyframes inRight { from { transform: translateX(190px) scale(0.9) rotate(var(--rot, 0deg)); opacity: 0.2; } }
 @keyframes banner { 0% { opacity: 0; transform: translate(-50%, -50%) scale(0.85); } 20%, 75% { opacity: 1; transform: translate(-50%, -50%) scale(1); } 100% { opacity: 0; transform: translate(-50%, -60%) scale(1.04); } }
 
+.pts-pop { position: fixed; z-index: 90; transform: translate(-50%, -50%); font: 700 26px Georgia, serif; color: #ff6b6b; text-shadow: 0 2px 8px rgba(0,0,0,.7); pointer-events: none; animation: ptsPop 1.4s ease-out forwards; }
+.pts-pop.big { font-size: 40px; color: #ff3b3b; }
+@keyframes ptsPop { 0% { opacity: 0; transform: translate(-50%, -30%) scale(.6); } 15% { opacity: 1; transform: translate(-50%, -60%) scale(1.25); } 100% { opacity: 0; transform: translate(-50%, -170%) scale(1); } }
+.qs-shake { animation: qsShake .5s; }
+@keyframes qsShake { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
 @media (prefers-reduced-motion: reduce) {
   * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
@@ -661,6 +666,7 @@ body.fourcolor .pt-suit.suit-D { color: #6fa8ff; }
       <label class="field"><span>Volume</span><input id="set-volume" type="range" min="0" max="100" step="5"></label>
       <h4 class="settings-sec">Playing cards</h4>
       <label class="switch-row"><span>One-tap play<small>Tapping a legal card plays it immediately</small></span><input id="set-onetap" type="checkbox"></label>
+      <label class="switch-row"><span>Vibration<small>Short buzz on your turn and when you take points (Android phones)</small></span><input id="set-haptic" type="checkbox"></label>
       <label class="switch-row"><span>Drag up to play<small>Drag a legal card upward to play it</small></span><input id="set-drag" type="checkbox"></label>
       <h4 class="settings-sec">Appearance</h4>
       <label class="switch-row"><span>Large cards and text</span><input id="set-large" type="checkbox"></label>
@@ -2242,23 +2248,6 @@ body.fourcolor .pt-suit.suit-D { color: #6fa8ff; }
         case 'join': this.tone(600, 0.1, { gain: 0.16 }); this.tone(800, 0.12, { gain: 0.16, delay: 0.08 }); break;
         case 'round': this.tone(440, 0.18, { gain: 0.18 }); this.tone(554, 0.18, { gain: 0.18, delay: 0.14 }); this.tone(659, 0.3, { gain: 0.18, delay: 0.28 }); break;
         case 'over': [523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.28, { gain: 0.2, delay: i * 0.16 })); break;
-        /* 黑桃 Q「甭」：低沉重击 + 短促噪声 */
-        case 'queen':
-          /* 警示感：低沉警报三连音 */
-          this.tone(220, 0.16, { type: 'square', gain: 0.45 });
-          this.tone(165, 0.18, { type: 'square', gain: 0.5, delay: 0.12 });
-          this.tone(110, 0.32, { type: 'sawtooth', gain: 0.55, delay: 0.26, slide: -40 });
-          this.tone(440, 0.1, { type: 'triangle', gain: 0.25, delay: 0.02 });
-          this.tone(330, 0.12, { type: 'triangle', gain: 0.28, delay: 0.14 });
-          break;
-        case 'heartsbreak':
-          /* 警示感：急促上升警报 + 定音 */
-          this.tone(523, 0.12, { type: 'square', gain: 0.4 });
-          this.tone(659, 0.12, { type: 'square', gain: 0.42, delay: 0.1 });
-          this.tone(784, 0.14, { type: 'square', gain: 0.45, delay: 0.2 });
-          this.tone(988, 0.28, { type: 'triangle', gain: 0.5, delay: 0.32 });
-          this.tone(392, 0.2, { type: 'sawtooth', gain: 0.28, delay: 0.36, slide: -120 });
-          break;
         default: break;
       }
     },
@@ -2274,7 +2263,7 @@ body.fourcolor .pt-suit.suit-D { color: #6fa8ff; }
   }
 
   /* ---------- Preferences, stats, options ---------- */
-  const prefs = Object.assign({ oneTap: false, drag: true, large: false, fourColor: false, back: 'blue', table: 'green' }, store.get('hearts_prefs', {}));
+  const prefs = Object.assign({ oneTap: false, drag: true, haptic: true, large: false, fourColor: false, back: 'blue', table: 'green' }, store.get('hearts_prefs', {}));
   function savePrefs() { store.set('hearts_prefs', prefs); }
   function applyPrefs() {
     document.body.classList.toggle('large', !!prefs.large);
@@ -2523,6 +2512,7 @@ body.fourcolor .pt-suit.suit-D { color: #6fa8ff; }
   function syncSettingsUi() {
     $('#set-onetap').checked = !!prefs.oneTap;
     $('#set-drag').checked = !!prefs.drag;
+    $('#set-haptic').checked = prefs.haptic !== false;
     $('#set-large').checked = !!prefs.large;
     $('#set-four').checked = !!prefs.fourColor;
     $('#set-back').value = prefs.back;
@@ -2533,6 +2523,7 @@ body.fourcolor .pt-suit.suit-D { color: #6fa8ff; }
     $('#set-turn-pass').value = t.pass || '';
   }
   $('#set-onetap').addEventListener('change', (e) => { prefs.oneTap = e.target.checked; savePrefs(); });
+  $('#set-haptic').addEventListener('change', (e) => { prefs.haptic = e.target.checked; savePrefs(); buzz(40); });
   $('#set-drag').addEventListener('change', (e) => { prefs.drag = e.target.checked; savePrefs(); handKey = ''; if (state && state.game) renderHand(state, false); });
   $('#set-large').addEventListener('change', (e) => { prefs.large = e.target.checked; savePrefs(); applyPrefs(); });
   $('#set-four').addEventListener('change', (e) => { prefs.fourColor = e.target.checked; savePrefs(); applyPrefs(); });
@@ -2735,7 +2726,7 @@ body.fourcolor .pt-suit.suit-D { color: #6fa8ff; }
     if (g.phase !== 'play') return;
     if (g.turn !== state.you) { toast('It is not your turn.', 'error'); Sound.play('error'); return; }
     if (!g.legal.includes(id)) {
-      toast(explainIllegal(id), 'error'); Sound.play('error');
+      toast(explainIllegal(id), 'error'); Sound.play('error'); buzz([40, 30, 40]);
       el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake');
       el.addEventListener('animationend', () => el.classList.remove('shake'), { once: true });
       return;
@@ -3157,6 +3148,30 @@ body.fourcolor .pt-suit.suit-D { color: #6fa8ff; }
     b.classList.remove('show'); void b.offsetWidth; b.classList.add('show');
   }
 
+  /* Haptics and trick-result effects */
+  function buzz(p) { try { if (prefs.haptic !== false && navigator.vibrate) navigator.vibrate(p); } catch (e) { /* ignore */ } }
+  let lastPopKey = '';
+  function trickEffects(st) {
+    const g = st.game;
+    if (g.phase !== 'trickDone') return;
+    const key = g.gameId + ':' + g.roundNo + ':' + g.trickNo;
+    if (key === lastPopKey) return;
+    lastPopKey = key;
+    const pts = g.trick.reduce((a, t) => a + (t.id[0] === 'H' ? 1 : t.id === 'S12' ? 13 : 0), 0);
+    const q = g.trick.some((t) => t.id === 'S12');
+    const mine = g.trickWinner === st.you;
+    if (q) { const tb = $('#table'); tb.classList.remove('qs-shake'); void tb.offsetWidth; tb.classList.add('qs-shake'); }
+    if (mine) buzz(q ? [120, 60, 220] : pts ? [60, 40, 60] : 25);
+    if (!pts) return;
+    const badge = document.querySelector('#pl-' + posOf(g.trickWinner) + ' .badge');
+    if (!badge) return;
+    const r = badge.getBoundingClientRect();
+    const pop = h('div', 'pts-pop' + (q ? ' big' : ''), '+' + pts);
+    pop.style.left = (r.left + r.width / 2) + 'px';
+    pop.style.top = (r.top + r.height / 2) + 'px';
+    document.body.append(pop);
+    setTimeout(() => pop.remove(), 1500);
+  }
   function renderGame(prev, st) {
     const g = st.game;
     $('#gb-round').textContent = String(g.roundNo);
@@ -3186,19 +3201,15 @@ body.fourcolor .pt-suit.suit-D { color: #6fa8ff; }
     renderScoreboard(st);
     renderModals(st);
     recordStats(st);
+    trickEffects(st);
     updateSelection();
 
     // Sound cues driven by state changes
     const pg = prev && prev.game;
     if (pg && pg.roundNo === g.roundNo) {
-      if (g.trick.length > pg.trick.length) {
-        const justPlayed = g.trick[g.trick.length - 1];
-        if (justPlayed && justPlayed.id === 'S12') Sound.play('queen');   // 黑桃 Q「甭」
-        else Sound.play('card');
-      }
-      if (!pg.heartsBroken && g.heartsBroken) Sound.play('heartsbreak'); // Hearts 打破
+      if (g.trick.length > pg.trick.length) Sound.play('card');
       if (g.phase === 'trickDone' && pg.phase !== 'trickDone') Sound.play(g.trickWinner === st.you ? 'win' : 'trick');
-      if (g.phase === 'play' && g.turn === st.you && (pg.turn !== st.you || pg.phase !== 'play')) Sound.play('turn');
+      if (g.phase === 'play' && g.turn === st.you && (pg.turn !== st.you || pg.phase !== 'play')) { Sound.play('turn'); buzz(30); }
       if (pg.phase === 'pass' && g.phase !== 'pass') Sound.play('deal');
     }
     if (g.phase === 'roundEnd' && (!pg || pg.phase !== 'roundEnd')) Sound.play('round');
