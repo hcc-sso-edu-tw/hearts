@@ -573,8 +573,100 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
 .card.tt-hint{box-shadow:0 0 0 3px #4fc58a,0 0 20px #4fc58a!important;animation:tthint 1.1s ease-in-out infinite}
 @keyframes tthint{50%{box-shadow:0 0 0 3px #4fc58a,0 0 6px #4fc58a}}
 </style>
+<style>
+/* ===== Main menu scene ===== */
+body.on-menu .brand { visibility: hidden; }
+body.on-menu .topbar { background: transparent; border-bottom-color: transparent; position: relative; z-index: 20; }
+#screen-menu { position: relative; padding: 0 !important; overflow-x: hidden; overflow-y: auto; align-items: stretch; justify-content: center; }
+.menu-bg { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none;
+  background: linear-gradient(180deg, #04051a 0%, #0f0a30 38%, #2c1050 60%, #7a2a5c 80%, #d96a5e 100%); }
+.mb-nebula { position: absolute; inset: 0; filter: blur(8px);
+  background: radial-gradient(ellipse 55% 40% at 18% 24%, rgba(96, 64, 210, .38), transparent 70%),
+              radial-gradient(ellipse 50% 38% at 82% 18%, rgba(60, 100, 230, .28), transparent 70%),
+              radial-gradient(ellipse 60% 30% at 62% 78%, rgba(236, 70, 130, .38), transparent 70%),
+              radial-gradient(ellipse 40% 24% at 20% 70%, rgba(150, 60, 200, .26), transparent 70%); }
+.mb-stars { position: absolute; inset: 0; }
+.mb-stars i { position: absolute; border-radius: 50%; background: #fff; box-shadow: 0 0 5px rgba(255, 255, 255, .9); animation: mtwinkle 3s ease-in-out infinite alternate; }
+@keyframes mtwinkle { from { transform: scale(.6); filter: brightness(.6); } to { transform: scale(1.25); filter: brightness(1.4); } }
+.mb-shoot { position: absolute; top: 12%; left: 70%; width: 120px; height: 2px; border-radius: 2px; opacity: 0;
+  background: linear-gradient(90deg, rgba(255,255,255,0), #fff); transform: rotate(-28deg); animation: mshoot 9s ease-in infinite; }
+.mb-shoot.s2 { top: 26%; left: 30%; animation-delay: 4.6s; animation-duration: 12s; }
+@keyframes mshoot { 0%, 92% { opacity: 0; transform: translate(0, 0) rotate(-28deg); } 93% { opacity: 1; } 100% { opacity: 0; transform: translate(-360px, 200px) rotate(-28deg); } }
+.mb-mtn { position: absolute; left: 0; bottom: 0; width: 100%; height: 26vh; min-height: 120px; }
+.mb-mtn.back { fill: #1b0f36; height: 30vh; opacity: .95; }
+.mb-mtn.front { fill: #090514; }
+.mb-fog { position: absolute; left: -20%; width: 140%; bottom: 4vh; height: 22vh; filter: blur(22px); opacity: .5;
+  background: radial-gradient(ellipse 30% 50% at 20% 60%, rgba(255, 220, 240, .35), transparent 70%), radial-gradient(ellipse 28% 45% at 65% 50%, rgba(255, 200, 230, .3), transparent 70%); animation: mfog 46s ease-in-out infinite alternate; }
+.mb-fog.f2 { bottom: 10vh; opacity: .35; animation-duration: 62s; animation-direction: alternate-reverse; }
+@keyframes mfog { from { transform: translateX(-6%); } to { transform: translateX(6%); } }
+
+.menu-wrap { position: relative; z-index: 1; width: 100%; min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: clamp(4px, 1.2vh, 14px); padding: clamp(8px, 2vh, 24px) 16px 16px; }
+.mtitle { margin-top: auto; } .menu-stage { margin-bottom: auto; }
+.mtitle { text-align: center; }
+.mtitle h1 { margin: 0; font: 700 clamp(40px, 10vmin, 80px)/1 Georgia, "Times New Roman", serif; letter-spacing: .2em; padding-left: .2em; text-transform: uppercase;
+  background: linear-gradient(180deg, #ffffff 10%, #d4cdf2 55%, #8c83b6 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 4px 14px rgba(0, 0, 0, .65)) drop-shadow(0 0 22px rgba(170, 150, 255, .35)); }
+.morn { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 8px 0 6px; }
+.morn span { width: clamp(40px, 12vw, 110px); height: 2px; background: linear-gradient(90deg, transparent, rgba(var(--acc2-rgb), .85)); }
+.morn span:last-child { transform: scaleX(-1); }
+.mheart { width: 22px; height: 22px; fill: #e8404f; filter: drop-shadow(0 0 8px rgba(255, 70, 90, .9)); animation: mbeat 1.8s ease-in-out infinite; }
+@keyframes mbeat { 0%, 100% { transform: scale(1); } 12% { transform: scale(1.22); } 24% { transform: scale(1); } 36% { transform: scale(1.14); } 48% { transform: scale(1); } }
+.mtitle p { margin: 0; font-size: 12px; letter-spacing: .18em; text-transform: uppercase; color: #b6b0dc; text-shadow: 0 2px 8px rgba(0, 0, 0, .7); }
+
+.menu-stage { position: relative; width: min(96vw, 720px); min-height: min(60vh, 92vw, 580px); display: grid; place-items: center; padding: 8px 0; }
+.rune { position: absolute; left: 50%; top: 50%; width: min(68vh, 96vw, 620px); height: min(68vh, 96vw, 620px); transform: translate(-50%, -50%); pointer-events: none; filter: drop-shadow(0 0 18px rgba(150, 120, 255, .35)); }
+.rune .ln { fill: none; stroke: rgba(208, 194, 255, .42); stroke-width: 1.5; }
+.rune .thick { stroke: rgba(236, 226, 255, .7); stroke-width: 6; }
+.rune .dim { stroke: rgba(208, 194, 255, .22); }
+.rune .tk { stroke: rgba(208, 194, 255, .4); stroke-width: 1.5; }
+.rune .disc { fill: rgba(14, 8, 40, .75); stroke: rgba(220, 205, 255, .6); stroke-width: 2; }
+.rune .su { fill: rgba(228, 216, 255, .85); }
+.rune .su.r { fill: #ff93a6; }
+.rune .bigheart { fill: rgba(255, 130, 160, .07); }
+.rune .rn-a { animation: runeA 180s linear infinite; transform-origin: 0 0; }
+.rune .rn-b { animation: runeB 120s linear infinite; transform-origin: 0 0; }
+@keyframes runeA { to { transform: rotate(360deg); } }
+@keyframes runeB { to { transform: rotate(-360deg); } }
+
+.menu-list { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: clamp(2px, .8vh, 8px); }
+.mname { display: flex; flex-direction: column; align-items: center; gap: 2px; margin: 0 0 clamp(4px, 1.4vh, 14px); }
+.mname span { font: 600 11px/1 system-ui, sans-serif; letter-spacing: .26em; text-transform: uppercase; color: #a9a3cf; }
+.mname input[type="text"] { width: min(70vw, 240px); text-align: center; background: transparent; border: 0; border-bottom: 1px solid rgba(190, 180, 255, .45); border-radius: 0;
+  font: 600 20px Georgia, "Times New Roman", serif; letter-spacing: .06em; color: #fff; padding: 6px 4px; }
+.mname input[type="text"]::placeholder { color: #7f78aa; font-weight: 400; }
+.mname input[type="text"]:focus { outline: none; border-bottom-color: var(--accent-2); box-shadow: 0 8px 14px -10px rgba(var(--acc2-rgb), .9); }
+.mitem { white-space: nowrap; appearance: none; position: relative; background: none; border: 0; cursor: pointer; min-width: min(80vw, 350px); padding: clamp(6px, 1.4vh, 12px) 44px;
+  font: 600 clamp(24px, 4.4vmin + 6px, 38px)/1.1 Georgia, "Times New Roman", serif; letter-spacing: .09em; text-transform: uppercase; color: #e9e6f6;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, .75); transition: color .2s, transform .2s, text-shadow .2s; }
+.mitem::before, .mitem::after { content: ""; position: absolute; left: 0; right: 0; height: 2px; opacity: 0; transform: scaleX(.35); transition: opacity .25s, transform .3s;
+  background: linear-gradient(90deg, transparent, var(--accent-2) 20%, var(--accent-2) 80%, transparent); box-shadow: 0 0 10px rgba(var(--acc2-rgb), .6); }
+.mitem::before { top: 0; } .mitem::after { bottom: 0; }
+.mitem:focus { outline: none; }
+.mitem.sel, .mitem:hover, .mitem:focus { color: var(--accent-2); text-shadow: 0 0 22px rgba(var(--acc2-rgb), .55), 0 2px 12px rgba(0, 0, 0, .75); transform: scale(1.04); }
+.mitem.sel::before, .mitem.sel::after, .mitem:hover::before, .mitem:hover::after { opacity: 1; transform: scaleX(1); }
+.mitem:active { transform: scale(.98); }
+.mitem .mk { position: absolute; right: 6px; top: 50%; width: 30px; height: 30px; margin-top: -15px; border-radius: 50%; border: 2px solid var(--accent-2); display: grid; place-items: center; opacity: 0; transform: scale(.5); transition: opacity .2s, transform .25s; background: rgba(var(--acc-rgb), .12); }
+.mitem .mk svg { width: 14px; height: 14px; fill: #ff6a7a; }
+.mitem.sel .mk, .mitem:hover .mk { opacity: 1; transform: none; }
+.msub { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 20px; margin-top: clamp(6px, 1.6vh, 16px); }
+.msmall { appearance: none; background: none; border: 0; cursor: pointer; font: 600 13px system-ui, sans-serif; letter-spacing: .2em; text-transform: uppercase; color: #b3add8; padding: 8px 4px; position: relative; text-shadow: 0 2px 8px rgba(0, 0, 0, .8); transition: color .2s; }
+.msmall::after { content: ""; position: absolute; left: 0; right: 0; bottom: 2px; height: 1px; background: var(--accent-2); transform: scaleX(0); transition: transform .25s; }
+.msmall:focus { outline: none; }
+.msmall.sel, .msmall:hover, .msmall:focus { color: var(--accent-2); }
+.msmall.sel::after, .msmall:hover::after { transform: scaleX(1); }
+.mfine { max-width: 460px; text-align: center; color: #8f89b8; margin: 4px 0 0; text-shadow: 0 1px 6px rgba(0, 0, 0, .8); }
+@media (max-width: 600px) {
+  .rune { width: min(116vw, 620px); height: min(116vw, 620px); }
+  .mitem { min-width: 0; width: 92vw; max-width: 360px; font-size: 21px; letter-spacing: .05em; padding-left: 30px; padding-right: 30px; }
+  .mitem .mk { right: 0; }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .menu-wrap { flex-direction: row; flex-wrap: wrap; gap: 0 24px; } .mtitle h1 { font-size: 34px; } .mtitle p, .morn { display: none; } .mfine { display: none; }
+  .menu-stage { min-height: 0; width: min(60vw, 420px); } .rune { display: none; } .mitem { font-size: 20px; padding: 4px 36px; }
+}
+</style>
 </head>
-<body>
+<body class="on-menu">
   <!-- SVG sprite: suits and icons (no emoji anywhere) -->
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <defs>
@@ -608,29 +700,39 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
   <main>
     <!-- MENU -->
     <section id="screen-menu" class="screen active">
-      <div class="menu-card">
-        <div class="logo">
-          <svg class="logo-mark"><use href="#suit-H"/></svg>
+      <div class="menu-bg" aria-hidden="true">
+        <div class="mb-nebula"></div>
+        <div class="mb-stars" id="menu-stars"></div>
+        <i class="mb-shoot s1"></i><i class="mb-shoot s2"></i>
+        <div class="mb-fog f1"></div><div class="mb-fog f2"></div>
+        <svg class="mb-mtn back" viewBox="0 0 1440 300" preserveAspectRatio="none"><path d="M0,300 L0,170 L60,150 L110,185 L190,120 L260,175 L330,140 L420,190 L520,130 L610,180 L700,150 L790,200 L880,140 L970,185 L1060,125 L1150,175 L1240,145 L1330,190 L1440,160 L1440,300Z"/></svg>
+        <svg class="mb-mtn front" viewBox="0 0 1440 300" preserveAspectRatio="none"><path d="M0,300 L0,230 L80,205 L160,240 L260,200 L360,245 L470,215 L560,250 L680,210 L780,248 L900,205 L1010,245 L1120,212 L1230,250 L1340,215 L1440,240 L1440,300Z"/></svg>
+      </div>
+      <div class="menu-wrap">
+        <header class="mtitle">
           <h1>Hearts</h1>
-          <p class="tagline">The classic four-player trick-taking card game. Play against the computer, or with friends over the internet.</p>
+          <div class="morn"><span></span><svg class="mheart"><use href="#suit-H"/></svg><span></span></div>
+          <p>The classic four-player trick-taking card game</p>
+        </header>
+        <div class="menu-stage">
+          <svg class="rune" id="menu-rune" viewBox="-300 -300 600 600" aria-hidden="true"></svg>
+          <nav class="menu-list" aria-label="Main menu">
+            <label class="mname">
+              <span>Your name</span>
+              <input id="name-input" type="text" maxlength="16" autocomplete="nickname" spellcheck="false" placeholder="Enter your name">
+            </label>
+            <button id="btn-quick" class="mitem" type="button">Play vs Computer<span class="mk"><svg><use href="#suit-H"/></svg></span></button>
+            <button id="btn-tut" class="mitem" type="button">Tutorial<span class="mk"><svg><use href="#suit-H"/></svg></span></button>
+            <button id="btn-create" class="mitem" type="button">Create Room<span class="mk"><svg><use href="#suit-H"/></svg></span></button>
+            <button id="btn-join" class="mitem" type="button">Join Room<span class="mk"><svg><use href="#suit-H"/></svg></span></button>
+            <div class="msub">
+              <button id="btn-rules" class="msmall" type="button">Rules</button>
+              <button id="btn-settings" class="msmall" type="button">Settings</button>
+              <button id="btn-options" class="msmall" type="button">Game Options</button>
+              <button id="btn-stats" class="msmall" type="button">My Stats</button>
+            </div>
+          </nav>
         </div>
-        <label class="field">
-          <span>Your name</span>
-          <input id="name-input" type="text" maxlength="16" autocomplete="nickname" spellcheck="false" placeholder="Enter your name">
-        </label>
-        <div class="menu-buttons">
-          <button id="btn-quick" class="btn primary" type="button">Play vs Computer</button>
-          <button id="btn-tut" class="btn" type="button">Tutorial · Learn by Playing</button>
-          <button id="btn-create" class="btn" type="button">Create Room (play with friends)</button>
-          <button id="btn-join" class="btn" type="button">Join Room</button>
-          <div class="row2">
-            <button id="btn-rules" class="btn ghost" type="button">Rules</button>
-            <button id="btn-settings" class="btn ghost" type="button">Settings</button>
-            <button id="btn-options" class="btn ghost" type="button">Game Options</button>
-            <button id="btn-stats" class="btn ghost" type="button">My Stats</button>
-          </div>
-        </div>
-        <p class="fine">Play vs Computer starts right away with three computer players and works offline. Create Room makes a private table hosted in your browser: share the code or link with friends, and keep this page open while you play.</p>
       </div>
     </section>
 
@@ -2495,6 +2597,7 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
     if (text) $('#loading-text').textContent = text;
   }
   function showScreen(name) {
+    document.body.classList.toggle('on-menu', name === 'menu');
     $$('.screen').forEach((s) => s.classList.toggle('active', s.id === 'screen-' + name));
     if (name !== 'game') { closeAllModals(); $('#score-drawer').classList.remove('open'); }
     if (name === 'menu') resetChat();
@@ -3694,6 +3797,49 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
       e.preventDefault(); toggleModalKey('modal-played', () => { Sound.play('click'); showPlayed(); });
     }
   });
+
+  /* ---------- Main menu scene and keyboard navigation ---------- */
+  (function menuScene() {
+    const stars = $('#menu-stars');
+    if (stars) {
+      for (let i = 0; i < 110; i++) {
+        const z = Math.random(), el = document.createElement('i');
+        el.style.cssText = 'left:' + (Math.random() * 100) + '%;top:' + (Math.random() * 80) + '%;width:' + (1 + z * 2.2) + 'px;height:' + (1 + z * 2.2) + 'px;animation-delay:' + (Math.random() * 5) + 's;animation-duration:' + (2.5 + Math.random() * 4) + 's;opacity:' + (0.35 + z * 0.65);
+        stars.append(el);
+      }
+    }
+    const rn = $('#menu-rune');
+    if (rn) {
+      const P = (a, r) => [Math.cos(a) * r, Math.sin(a) * r], f = (n) => n.toFixed(1);
+      let ticks = '';
+      for (let i = 0; i < 72; i++) {
+        const a = i * Math.PI / 36, l = i % 6 === 0 ? 18 : 8, p1 = P(a, 240), p2 = P(a, 240 - l);
+        ticks += '<line class="tk" x1="' + f(p1[0]) + '" y1="' + f(p1[1]) + '" x2="' + f(p2[0]) + '" y2="' + f(p2[1]) + '"/>';
+      }
+      const tri = (off) => '<polygon class="ln" points="' + [0, 1, 2].map((k) => P(off + k * 2 * Math.PI / 3, 205).map(f).join(',')).join(' ') + '"/>';
+      const suits = [['H', -Math.PI / 2, 1], ['S', 0, 0], ['D', Math.PI / 2, 1], ['C', Math.PI, 0]].map(([k, a, red]) => {
+        const c = P(a, 262);
+        return '<circle class="disc" cx="' + f(c[0]) + '" cy="' + f(c[1]) + '" r="24"/><use class="su' + (red ? ' r' : '') + '" href="#suit-' + k + '" x="' + f(c[0] - 13) + '" y="' + f(c[1] - 13) + '" width="26" height="26"/>';
+      }).join('');
+      rn.innerHTML = '<circle class="ln thick" r="288"/><circle class="ln" r="276"/>'
+        + '<g class="rn-a"><circle class="ln dim" r="262"/>' + suits + '</g>'
+        + '<g class="rn-b"><circle class="ln" r="240"/>' + ticks + '<circle class="ln dim" r="222"/>' + tri(-Math.PI / 2) + tri(Math.PI / 2) + '<circle class="ln dim" r="120"/><circle class="ln dim" r="100"/></g>'
+        + '<use class="bigheart" href="#suit-H" x="-80" y="-80" width="160" height="160"/>';
+    }
+    const items = () => $$('#screen-menu .mitem, #screen-menu .msmall');
+    let msel = 0;
+    function setSel(i) { const L = items(); msel = (i + L.length) % L.length; L.forEach((b, k) => b.classList.toggle('sel', k === msel)); }
+    items().forEach((b, k) => { b.addEventListener('mouseenter', () => setSel(k)); b.addEventListener('focus', () => setSel(k)); });
+    setSel(0);
+    document.addEventListener('keydown', (e) => {
+      if (!$('#screen-menu').classList.contains('active') || anyModalOpen() || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault(); setSel(msel + (e.key === 'ArrowDown' ? 1 : -1)); items()[msel].focus({ preventScroll: true }); Sound.play('select');
+      } else if (e.key === 'Enter' && !(e.target.closest && e.target.closest('button, input, select, textarea'))) {
+        items()[msel].click();
+      }
+    });
+  })();
 
   /* ---------- Boot ---------- */
   syncSoundUi();
