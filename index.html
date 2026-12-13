@@ -656,7 +656,6 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
         <p id="lobby-hint" class="hint"></p>
         <div class="lobby-actions">
           <button id="btn-ready" class="btn" type="button">Ready</button>
-          <button id="btn-bots" class="btn" type="button">Fill Empty Seats with Bots</button>
           <button id="btn-opts-lobby" class="btn" type="button" hidden>Game Options</button>
           <button id="btn-chat-lobby" class="btn chat-toggle" type="button" hidden>Chat<span class="unread" hidden></span></button>
           <button id="btn-start" class="btn primary" type="button">Start Game</button>
@@ -758,7 +757,6 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
           <li>The Queen of Spades is worth 13 penalty points.</li>
           <li>Shooting the Moon: if one player captures all 13 Hearts and the Queen of Spades, that player scores 0 and every opponent receives 26 points.</li>
           <li>The game ends when any player reaches the end score (100 by default). The player with the lowest total wins. If the lowest score is tied, one more round is played.</li>
-          <li>Optional rule: the Jack of Diamonds is worth minus 10 points.</li>
         </ul>
         <h4>Passing cards</h4>
         <ul>
@@ -776,7 +774,7 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
         <ul>
           <li>The player who creates a room is the host: the game runs in the host's browser tab, so the host should keep the page open. If the host reloads, the room is restored from that browser and friends reconnect automatically within about 30 seconds.</li>
           <li>Use the Chat button to message the other players.</li>
-          <li>Empty seats can be filled with computer players. The host can do this from the waiting room.</li>
+          <li>In the waiting room, tap an empty seat to sit there. Any seats still empty when the host starts the game are filled with computer players automatically.</li>
           <li>If a friend loses connection they can reopen the page and rejoin with their hand restored. While they are away, the computer plays for them after a short delay, and hands the seat back as soon as they return.</li>
         </ul>
       </div>
@@ -836,8 +834,6 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
       </div>
       <div style="margin-top:14px">
         <label class="switch-row"><span>Pass 3 cards each round</span><input id="opt-pass" type="checkbox"></label>
-        <label class="switch-row"><span>Jack of Diamonds is minus 10</span><input id="opt-jd" type="checkbox"></label>
-        <label class="switch-row"><span>Allow penalty cards on the first trick</span><input id="opt-pf" type="checkbox"></label>
       </div>
       <div class="modal-actions">
         <button class="btn ghost" data-close type="button">Cancel</button>
@@ -1065,11 +1061,10 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
     const DEFAULT_OPTS = { endScore: 100, jd: false, passing: true, penaltyFirst: false, difficulty: 'normal', autoDelay: 8, password: '' };
     function sanitizeOpts(o, base) {
       const r = Object.assign({}, DEFAULT_OPTS, base || {});
+      r.jd = false; r.penaltyFirst = false;
       if (!o || typeof o !== 'object') return r;
       if ([50, 100, 150].includes(Number(o.endScore))) r.endScore = Number(o.endScore);
-      if (typeof o.jd === 'boolean') r.jd = o.jd;
       if (typeof o.passing === 'boolean') r.passing = o.passing;
-      if (typeof o.penaltyFirst === 'boolean') r.penaltyFirst = o.penaltyFirst;
       if (['easy', 'normal', 'hard'].includes(o.difficulty)) r.difficulty = o.difficulty;
       if ([5, 8, 15, 30, 60].includes(Number(o.autoDelay))) r.autoDelay = Number(o.autoDelay);
       if (typeof o.password === 'string') r.password = o.password.replace(/[\u0000-\u001f]/g, '').trim().slice(0, 16);
@@ -1721,15 +1716,21 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
       broadcast(room);
     };
 
-    H['room:fillbots'] = (client, p, ack) => {
+    H['room:sit'] = (client, p, ack) => {
       const ctx = findRoomBySeat(client);
       if (!ctx) return ack({ ok: false, error: 'You are not in a room.' });
-      const { room, idx } = ctx;
-      if (idx !== room.hostSeat) return ack({ ok: false, error: 'Only the host can add computer players.' });
+      const { room, idx, seat } = ctx;
       if (room.phase !== 'lobby') return ack({ ok: false, error: 'The game has already started.' });
-      if (!room.seats.includes(null)) return ack({ ok: false, error: 'The table is already full.' });
-      fillBots(room);
+      const to = Number(p.seat);
+      if (!Number.isInteger(to) || to < 0 || to > 3) return ack({ ok: false, error: 'Invalid seat.' });
+      if (to === idx) return ack({ ok: true });
+      if (room.seats[to]) return ack({ ok: false, error: 'That seat was just taken.' });
+      room.seats[to] = seat;
+      room.seats[idx] = null;
+      client.data.seat = to;
+      if (room.hostSeat === idx) room.hostSeat = to;
       ack({ ok: true });
+      broadcast(room);
     };
 
     H['game:start'] = (client, p, ack) => {
@@ -1738,9 +1739,10 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
       const { room, idx } = ctx;
       if (idx !== room.hostSeat) return ack({ ok: false, error: 'Only the host can start the game.' });
       if (room.phase !== 'lobby') return ack({ ok: false, error: 'The game has already started.' });
-      if (!room.seats.every(Boolean)) return ack({ ok: false, error: 'Four players are needed to start.' });
-      if (!room.seats.every((s) => s.connected)) return ack({ ok: false, error: 'A player is disconnected.' });
-      if (!room.seats.every((s) => s.ready)) return ack({ ok: false, error: 'Every player must press Ready.' });
+      const seated = room.seats.filter(Boolean);
+      if (!seated.every((s) => s.connected)) return ack({ ok: false, error: 'A player is disconnected.' });
+      if (!seated.every((s) => s.ready)) return ack({ ok: false, error: 'Every player must press Ready.' });
+      fillBots(room, true);   // empty seats are taken by computer players
       startGame(room);
       ack({ ok: true });
     };
@@ -2776,8 +2778,6 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
     $('#opt-auto').value = String(o.autoDelay);
     $('#opt-pw').value = o.password || '';
     $('#opt-pass').checked = !!o.passing;
-    $('#opt-jd').checked = !!o.jd;
-    $('#opt-pf').checked = !!o.penaltyFirst;
     $('#opts-title').textContent = lobby ? 'Game Options (host)' : 'Game Options';
     $('#opts-note').textContent = lobby
       ? 'Changes apply to this room before the game starts.'
@@ -2792,8 +2792,6 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
       endScore: Number($('#opt-end').value),
       autoDelay: Number($('#opt-auto').value),
       passing: $('#opt-pass').checked,
-      jd: $('#opt-jd').checked,
-      penaltyFirst: $('#opt-pf').checked,
       password: $('#opt-pw').value.trim(),
     };
     if (optsMode === 'lobby') {
@@ -2913,7 +2911,6 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
     }
   });
   $('#btn-ready').addEventListener('click', async () => { Sound.play('click'); const r = await request('room:ready', {}, { loading: false }); if (!r.ok) toast(r.error, 'error'); });
-  $('#btn-bots').addEventListener('click', async () => { Sound.play('click'); const r = await request('room:fillbots', {}, { loading: false }); if (!r.ok) toast(r.error, 'error'); });
   $('#btn-start').addEventListener('click', async () => { Sound.play('click'); const r = await request('game:start', {}, { text: 'Starting game' }); if (!r.ok) { toast(r.error, 'error'); Sound.play('error'); } });
   $('#btn-copy-code').addEventListener('click', () => state && copyText(state.code, 'Room code copied.'));
   $('#btn-copy-link').addEventListener('click', () => state && copyText($('#invite-link').value, 'Invitation link copied.'));
@@ -2932,7 +2929,7 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
       const el = h('div', 'lseat' + (s ? ' filled' : ' empty') + (i === st.you ? ' me' : '') + (s && s.connected && (s.ready || s.host || s.bot) ? ' ready' : '') + (s && !s.connected ? ' offline' : ''));
       el.append(h('div', 'avatar', s ? avText(s) : (i + 1).toString()));
       const meta = h('div', 'meta');
-      meta.append(h('div', 'nm', s ? s.name + (i === st.you ? ' (you)' : '') : 'Waiting for player'));
+      meta.append(h('div', 'nm', s ? s.name + (i === st.you ? ' (you)' : '') : 'Empty seat'));
       const tags = h('div', 'st');
       if (s) {
         if (s.host) tags.append(h('span', 'tag host', 'Host'));
@@ -2941,33 +2938,36 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
       } else tags.append(h('span', 'tag', 'Open seat'));
       meta.append(tags);
       el.append(meta);
+      if (!s && st.you >= 0) {
+        const sit = h('button', 'btn small', 'Sit here');
+        sit.type = 'button'; sit.style.marginLeft = 'auto';
+        sit.addEventListener('click', async () => { Sound.play('click'); const r = await request('room:sit', { seat: i }, { loading: false }); if (!r.ok) { toast(r.error, 'error'); Sound.play('error'); } });
+        el.append(sit);
+      }
       wrap.append(el);
     });
     const seated = st.seats.filter(Boolean).length, online = st.seats.filter((x) => x && x.connected).length, rdy = st.seats.filter((x) => x && (x.ready || x.host || x.bot)).length;
     $('#lobby-summary').innerHTML = '<span><b>' + seated + '/4</b> seated</span><span><b>' + online + '/4</b> online</span><span><b>' + rdy + '/4</b> ready</span>';
     const isHost = st.you === st.hostSeat;
     const me = st.seats[st.you];
-    const full = st.seats.every(Boolean);
-    const allConn = st.seats.every((s) => s && s.connected);
-    const allReady = st.seats.every((s) => s && s.ready);
+    const seatedList = st.seats.filter(Boolean);
+    const allConn = seatedList.every((s) => s.connected);
+    const allReady = seatedList.every((s) => s.ready);
     $('#btn-ready').hidden = isHost || st.isPublic;
     $('#btn-ready').textContent = me && me.ready ? 'Not Ready' : 'Ready';
     $('#btn-start').hidden = !isHost;
-    $('#btn-bots').hidden = !isHost || full;
     $('#btn-close-room').hidden = !isHost;
     $('#btn-opts-lobby').hidden = !isHost;
     const o = st.opts;
     $('#lobby-rules').textContent = o ? [
       'Game to ' + o.endScore + ' points',
       o.passing ? 'Pass 3 cards' : 'No passing',
-      o.jd ? 'Jack of Diamonds -10' : null,
-      o.penaltyFirst ? 'Penalty cards allowed on first trick' : null,
       'Computer: ' + cap(o.difficulty),
       'Computer takes over after ' + o.autoDelay + 's',
       o.hasPassword ? 'Password protected' : null,
     ].filter(Boolean).join(' · ') : '';
     $('#host-note').hidden = !isHost;
-    $('#btn-start').disabled = !(full && allConn && allReady);
+    $('#btn-start').disabled = !(allConn && allReady);
     updateLobbyHint();
   }
   function updateLobbyHint() {
@@ -2975,11 +2975,12 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
     const st = state;
     const open = st.seats.filter((s) => !s).length;
     const isHost = st.you === st.hostSeat;
+    const seated = st.seats.filter(Boolean);
     let msg;
-    if (open) msg = 'Waiting for ' + open + ' more player' + (open > 1 ? 's' : '') + '. Share the room code or invitation link' + (isHost ? ', or fill the empty seats with computer players.' : '.');
-    else if (!st.seats.every((s) => s.connected)) msg = 'Waiting for a disconnected player to return.';
-    else if (!st.seats.every((s) => s.ready)) msg = 'Waiting for every player to press Ready.';
-    else msg = isHost ? 'Everyone is ready. Press Start Game.' : 'Everyone is ready. Waiting for the host to start.';
+    if (!seated.every((s) => s.connected)) msg = 'Waiting for a disconnected player to return.';
+    else if (!seated.every((s) => s.ready)) msg = 'Waiting for every player to press Ready.';
+    else msg = isHost ? 'Press Start Game when you are ready.' : 'Everyone is ready. Waiting for the host to start.';
+    if (open) msg += ' ' + open + ' empty seat' + (open > 1 ? 's' : '') + ' will be filled with computer players when the game starts. Share the room code or invitation link, and tap "Sit here" to pick a seat.';
     $('#lobby-hint').textContent = msg;
   }
 
