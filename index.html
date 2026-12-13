@@ -456,6 +456,18 @@ body.fourcolor .pt-suit.suit-D { color: #6fa8ff; }
 .recent { display: grid; gap: 6px; } .rg { display: grid; grid-template-columns: 26px 1fr auto; gap: 10px; align-items: center; background: rgba(255,255,255,.05); border-radius: 10px; padding: 8px 10px; font-size: 13px; }
 .rg .pl-badge { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; background: rgba(255,255,255,.12); } .rg.win .pl-badge { background: var(--accent-2); color: #2a1f05; }
 .rg small { color: var(--muted); display: block; }
+/* ===== Fix: hand stacking + compact badges ===== */
+.hand .card.legal { z-index: 3; }
+.hand .card.disabled { z-index: 1; }
+.hand.two .hrow + .hrow { margin-top: calc(var(--hand-cw) * var(--hscale, 1) * -0.62); }
+.hand.two { min-height: calc(var(--hand-cw) * var(--hscale, 1) * 2.18 + 34px); }
+.trick { z-index: 4; }
+body .badge { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 7px; row-gap: 0; align-items: center; flex-wrap: nowrap; max-width: 132px; padding: 5px 12px 5px 8px; position: relative; }
+body .badge .pav { grid-row: 1 / span 2; grid-column: 1; width: 26px; height: 26px; border-radius: 50%; background: rgba(255,255,255,.12); display: grid; place-items: center; font-size: 15px; font-weight: 700; }
+body .badge .dot { position: absolute; top: 5px; right: 7px; width: 7px; height: 7px; }
+body .badge .pname { grid-column: 2; max-width: none; min-width: 0; font-size: 13px; }
+body .badge .pscore { grid-column: 2; width: auto; padding-left: 0; font-size: 11px; }
+body .pl.bottom .badge { max-width: 240px; }
 /* ===== Phase 3 ===== */
 .swatches { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
 .sw { width: 34px; height: 34px; border-radius: 10px; border: 2px solid rgba(255,255,255,.25); cursor: pointer; padding: 0; color: var(--text); font-size: 18px; display: grid; place-items: center; background: rgba(255,255,255,.08); transition: transform .12s, border-color .15s, box-shadow .15s; }
@@ -2842,7 +2854,7 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
     $('#' + id).addEventListener('mousedown', (e) => { if (e.target.id === id) closeModal(id); });
   });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') { ['modal-rules', 'modal-settings', 'modal-join', 'modal-options', 'modal-stats', 'modal-last', 'modal-played'].forEach(closeModal); answerConfirm(false); $('#score-drawer').classList.remove('open'); }
+    if (e.key === 'Escape') { ['modal-rules', 'modal-settings', 'modal-join', 'modal-options', 'modal-stats', 'modal-last', 'modal-played'].forEach(closeModal); answerConfirm(false); $('#score-drawer').classList.remove('open'); setChatOpen(false); }
   });
   $('#confirm-ok').addEventListener('click', () => answerConfirm(true));
   $('#confirm-cancel').addEventListener('click', () => answerConfirm(false));
@@ -3537,6 +3549,46 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
   }
 
   setInterval(() => { renderStatus(); updateLobbyHint(); updateRoundCountdown(); }, 500);
+
+  /* ---------- Keyboard shortcuts ---------- */
+  const CARD_CODES = ['Backquote', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0', 'Minus', 'Equal'];
+  const anyModalOpen = () => $$('.modal.open').length > 0;
+  function toggleModalKey(id, fn) {
+    const m = $('#' + id);
+    if (m.classList.contains('open')) { closeModal(id); return; }
+    if (anyModalOpen()) return;
+    fn();
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+    const t = e.target;
+    if (t && t.matches && t.matches('input, textarea, select')) return;
+    const gameOn = !!(state && state.game && $('#screen-game').classList.contains('active'));
+    const ci = CARD_CODES.indexOf(e.code);
+    if (ci >= 0) {
+      if (!gameOn || anyModalOpen() || e.repeat) return;
+      const cards = $$('#hand .card');
+      const el = cards[ci];
+      if (!el) return;
+      e.preventDefault();
+      const g = state.game, id = el.dataset.id;
+      if (g.phase === 'play' && g.turn === state.you && g.legal.includes(id)) { selected = id; playSelected(); }
+      else onCardClick(id, el);   // pass phase toggles selection; illegal cards explain why
+      return;
+    }
+    if (e.code === 'KeyC') {
+      const vis = $$('.chat-toggle').some((b) => !b.hidden && b.offsetParent !== null);
+      if (!vis && !chatPanel.classList.contains('open')) return;
+      e.preventDefault(); Sound.play('click'); setChatOpen(!chatPanel.classList.contains('open'));
+    } else if (e.code === 'KeyS' && gameOn) {
+      if (anyModalOpen()) return;
+      e.preventDefault(); Sound.play('click'); $('#score-drawer').classList.toggle('open');
+    } else if (e.code === 'KeyL' && gameOn) {
+      e.preventDefault(); toggleModalKey('modal-last', () => { Sound.play('click'); showLastTrick(); });
+    } else if (e.code === 'KeyP' && gameOn) {
+      e.preventDefault(); toggleModalKey('modal-played', () => { Sound.play('click'); showPlayed(); });
+    }
+  });
 
   /* ---------- Boot ---------- */
   syncSoundUi();
