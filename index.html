@@ -680,6 +680,19 @@ body.on-menu .topbar { background: transparent; border-bottom-color: transparent
   .mname { margin-bottom: 4px; } .mitem { font-size: 19px; padding-top: 6px; padding-bottom: 6px; }
   .msub { margin-top: 4px; row-gap: 0; }
 }
+/* Short landscape: give the table the top bar's height */
+.quick { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 8px 0; }
+@media (orientation: landscape) and (max-height: 520px) {
+  body:has(#screen-game.active) .topbar { position: absolute; top: 0; right: env(safe-area-inset-right, 0px); z-index: 20; background: none; border: 0; padding: 2px 6px; padding-top: max(2px, env(safe-area-inset-top)); }
+  body:has(#screen-game.active) .topbar .brand, body:has(#screen-game.active) #conn-text { display: none; }
+  #screen-game { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); }
+  #screen-game .gamebar { flex-wrap: nowrap; overflow-x: auto; padding-right: 96px; }
+  #screen-game .gamebar .chip, #screen-game .gamebar .btn { white-space: nowrap; }
+  :root { --hand-cw: 56px; }
+  #screen-game .table { min-height: 120px; }
+  #screen-game .hand { padding-top: 12px; padding-bottom: 2px; }
+  #screen-game .me-area { padding-bottom: max(2px, env(safe-area-inset-bottom)); }
+}
 </style>
 </head>
 <body class="on-menu">
@@ -849,6 +862,7 @@ body.on-menu .topbar { background: transparent; border-bottom-color: transparent
   <aside id="chat-panel" class="chat-panel" aria-label="Chat">
     <div class="chat-head"><span>Chat</span><button id="btn-chat-close" class="icon-btn small" type="button" aria-label="Close chat">X</button></div>
     <div id="chat-log" class="chat-log" aria-live="polite"></div>
+    <div class="quick" role="group" aria-label="Quick reactions"><button class="btn small" type="button" data-q="👏 Nice!">👏 Nice!</button><button class="btn small" type="button" data-q="😅 Close one">😅 Close one</button><button class="btn small" type="button" data-q="🌙 Moon?">🌙 Moon?</button><button class="btn small" type="button" data-q="♠ Oh no, the Queen">♠ Oh no, the Queen</button></div>
     <div class="chat-form">
       <input id="chat-input" type="text" maxlength="200" autocomplete="off" placeholder="Type a message">
       <button id="btn-chat-send" class="btn primary small" type="button">Send</button>
@@ -1322,13 +1336,33 @@ body.on-menu .topbar { background: transparent; border-bottom-color: transparent
       }
       return null;
     }
+    function moonGuard(g, seat, legal, min) {
+      const rp = g.roundPoints;
+      const heavy = rp.findIndex((p, i) => i !== seat && p >= min && rp.every((q, j) => j === i || q === 0));
+      if (heavy < 0 || !g.trick.length) return null;
+      const led = g.trick[0].id[0];
+      const onLed = g.trick.filter((t) => t.id[0] === led).sort((a, b) => rankOf(b.id) - rankOf(a.id));
+      const follow = legal.filter((c) => c[0] === led).sort((a, b) => rankOf(b) - rankOf(a));
+      if (follow.length) return trickPoints(g.trick, false) > 0 && rankOf(follow[0]) > rankOf(onLed[0].id) ? follow[0] : null;
+      if (onLed[0].seat !== heavy) return null;           // points to anyone else break the moon
+      const safe = legal.filter((c) => c[0] !== 'H' && c !== 'S12').sort((a, b) => rankOf(b) - rankOf(a));
+      return safe[0] || null;                             // never feed the shooter
+    }
+    function flushQueen(g, seat, legal) {
+      if (g.trick.length || g.played.includes('S12') || g.hands[seat].some((c) => c === 'S12' || c === 'S13' || c === 'S14')) return null;
+      return legal.filter((c) => c[0] === 'S' && rankOf(c) < 12).sort((a, b) => rankOf(b) - rankOf(a))[0] || null;
+    }
     function chooseBotCard(g, seat) {
       const diff = (g.opts && g.opts.difficulty) || 'normal';
       const legal = legalCards(g, seat);
       if (legal.length === 1) return legal[0];
       if (diff === 'easy' && randInt(100) < 45) return legal[randInt(legal.length)];
+      if (diff === 'normal') {
+        const m = moonGuard(g, seat, legal, 13);
+        if (m) return m;
+      }
       if (diff === 'hard') {
-        const m = hardChoice(g, seat, legal);
+        const m = moonGuard(g, seat, legal, 8) || hardChoice(g, seat, legal) || flushQueen(g, seat, legal);
         if (m) return m;
       }
       return normalChoice(g, seat, legal);
@@ -1524,7 +1558,8 @@ body.on-menu .topbar { background: transparent; border-bottom-color: transparent
       const moonIdx = g.captured.findIndex((c) => c.includes('S12') && c.filter((x) => x[0] === 'H').length === 13);
       if (moonIdx >= 0) pts = pts.map((_, i) => (i === moonIdx ? 0 : 26));
       g.roundPoints = pts;
-      g.rounds.push({ n: g.roundNo, points: pts.slice(), moon: moonIdx >= 0 ? moonIdx : null });
+      g.rounds.push({ n: g.roundNo, points: pts.slice(), moon: moonIdx >= 0 ? moonIdx : null,
+        q: g.captured.findIndex((c) => c.includes('S12')), hearts: g.captured.map((c) => c.filter((x) => x[0] === 'H').length) });
       g.totals = g.totals.map((t, i) => t + pts[i]);
       clearTimer(room, 'turn');
       g.autoAt = null;
@@ -1636,7 +1671,7 @@ body.on-menu .topbar { background: transparent; border-bottom-color: transparent
         trickWinner: g.trickWinner,
         totals: g.totals.slice(),
         roundPoints: g.roundPoints.slice(),
-        rounds: g.rounds.map((r) => ({ n: r.n, points: r.points.slice(), moon: r.moon })),
+        rounds: g.rounds.map((r) => ({ n: r.n, points: r.points.slice(), moon: r.moon, q: r.q, hearts: r.hearts })),
         autoAt: g.autoAt,
         autoNextAt: g.autoNextAt,
         winners: g.winners.slice(),
@@ -2760,12 +2795,19 @@ body.on-menu .topbar { background: transparent; border-bottom-color: transparent
       const o = prev.seats[i];
       if (i === st.you) return;
       let t = null, kind = 'success';
+      const count = (seats, p) => seats.filter((x) => x && !x.bot && x.name === p.name && x.av === p.av).length;
+      if (s && !o && !s.bot && count(prev.seats, s) >= count(st.seats, s)) return;   // changed seat
+      if (!s && o && !o.bot && count(st.seats, o) >= count(prev.seats, o)) return;
       if (s && !o && !s.bot) t = s.name + ' joined the room.';
       else if (!s && o && !o.bot) { t = o.name + ' left the room.'; kind = 'error'; }
       else if (s && o && !s.bot && s.connected !== o.connected) { t = s.name + (s.connected ? ' reconnected.' : ' lost connection. Waiting for them to return…'); kind = s.connected ? 'success' : 'error'; }
       if (t) { toast(t, kind); sysChat(t); Sound.play(kind === 'error' ? 'leave' : 'join'); }
     });
   }
+  $$('.quick [data-q]').forEach((b) => b.addEventListener('click', () => {
+    const inp = $('#chat-input'), draft = inp.value;
+    inp.value = b.dataset.q; $('#btn-chat-send').click(); inp.value = draft;
+  }));
   function renderChat() {
     const log = $('#chat-log');
     const stick = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
@@ -3085,7 +3127,7 @@ body.on-menu .topbar { background: transparent; border-bottom-color: transparent
       el.append(meta);
       if (!s && st.you >= 0) {
         const sit = h('button', 'btn small', 'Sit here');
-        sit.type = 'button'; sit.style.marginLeft = 'auto';
+        sit.type = 'button'; sit.setAttribute('aria-label', 'Sit in seat ' + (i + 1)); sit.style.marginLeft = 'auto';
         sit.addEventListener('click', async () => { Sound.play('click'); const r = await request('room:sit', { seat: i }, { loading: false }); if (!r.ok) { toast(r.error, 'error'); Sound.play('error'); } });
         el.append(sit);
       }
@@ -3519,6 +3561,11 @@ body.on-menu .topbar { background: transparent; border-bottom-color: transparent
       $('#round-title').textContent = 'Round ' + last.n + ' Complete';
       let note = last.moon !== null ? st.seats[last.moon].name + ' shot the moon. Every other player receives 26 points.' : '';
       if (g.tie) note += (note ? ' ' : '') + 'The lowest score is tied, so one more round will be played.';
+      if (last.hearts) {
+        const most = Math.max(...last.hearts), who = (i) => (st.seats[i] ? st.seats[i].name : 'Seat ' + (i + 1));
+        const sum = [last.q >= 0 ? 'Queen of Spades: ' + who(last.q) : '', most ? 'Most hearts: ' + last.hearts.map((n, i) => (n === most ? who(i) : null)).filter(Boolean).join(', ') + ' (' + most + ')' : '', last.moon === null ? 'No one shot the moon' : ''].filter(Boolean).join(' · ');
+        note += (note ? ' ' : '') + sum + '.';
+      }
       $('#round-moon').textContent = note;
       scoreTable($('#round-table'), st, { live: false });
       $('#btn-next-round').hidden = st.you !== st.hostSeat;
@@ -3528,6 +3575,15 @@ body.on-menu .topbar { background: transparent; border-bottom-color: transparent
       const names = g.winners.map((i) => st.seats[i].name);
       $('#over-winner').textContent = (names.length > 1 ? 'Winners (tie): ' : 'Winner: ') + names.join(' and ') + ' with ' + g.totals[g.winners[0]] + ' points.';
       scoreTable($('#over-table'), st, { live: false });
+      {
+        const rs = st.rounds || (st.game && st.game.rounds) || [], who = (k) => (st.seats[k] ? st.seats[k].name : 'Seat ' + (k + 1));
+        let el = $('#over-highlights');
+        if (!el) { el = h('p'); el.id = 'over-highlights'; $('#over-table').parentNode.before(el); }
+        let big = null;
+        rs.forEach((r) => r.points.forEach((p, k) => { if (r.moon === null && (!big || p > big.p)) big = { p, k, n: r.n }; }));
+        const moons = rs.filter((r) => r.moon !== null).map((r) => who(r.moon) + ' (round ' + r.n + ')');
+        el.textContent = rs.length ? 'Highlights: ' + (moons.length ? 'moon shot by ' + moons.join(', ') : 'no moon shots') + (big ? ' · biggest round: ' + who(big.k) + ', ' + big.p + ' points (round ' + big.n + ')' : '') : '';
+      }
       const voted = g.rematchVotes.includes(st.you);
       $('#btn-rematch').disabled = voted;
       $('#btn-rematch').textContent = voted ? 'Waiting for others (' + g.rematchVotes.length + '/4)' : 'Rematch (' + g.rematchVotes.length + '/4)';
@@ -3671,7 +3727,7 @@ body.on-menu .topbar { background: transparent; border-bottom-color: transparent
     tableFlash('bolt'); tableFlash('dark');
     const el = h('div', 'fx-queen'), sp = suitSvg('S');
     sp.setAttribute('class', 'fx-spade');
-    el.append(sp, h('div', 'fx-q-txt', 'Queen of Spades +13'));
+    el.append(sp, h('div', 'fx-q-txt', 'Queen of Spades!'));
     $('#table').append(el); setTimeout(() => el.remove(), 2100);
     badge.classList.remove('hit-q'); void badge.offsetWidth; badge.classList.add('hit-q');
     setTimeout(() => badge.classList.remove('hit-q'), 1300);
@@ -3693,6 +3749,16 @@ body.on-menu .topbar { background: transparent; border-bottom-color: transparent
     if (mine) confetti(ov);
     setTimeout(() => ov.remove(), 3700);
   }
+  let queenKey = '';
+  function queenPlayed(st) {
+    const g = st.game, t = g.trick.find((x) => x.id === 'S12'), key = g.gameId + ':' + g.roundNo;
+    if (!t || key === queenKey) return;
+    queenKey = key;
+    Sound.play('queen');
+    const tb = $('#table'); tb.classList.remove('qs-shake'); void tb.offsetWidth; tb.classList.add('qs-shake');
+    const badge = document.querySelector('#pl-' + posOf(t.seat) + ' .badge');
+    if (badge) queenFx(badge);
+  }
   function trickEffects(st) {
     const g = st.game;
     if (g.phase !== 'trickDone') return;
@@ -3703,14 +3769,13 @@ body.on-menu .topbar { background: transparent; border-bottom-color: transparent
     const q = g.trick.some((t) => t.id === 'S12');
     const mine = g.trickWinner === st.you;
     const hr = g.trick.some((t) => t.id[0] === 'H'), bk = g.gameId + ':' + g.roundNo;
-    if (q) Sound.play('queen'); else if (hr && brokenKey !== bk) Sound.play('broken'); else if (pts > 0) Sound.play('hearts');
+    if (hr && brokenKey !== bk) Sound.play('broken'); else if (pts > 0) Sound.play('hearts');
     if (hr) brokenKey = bk;
-    if (q) { const tb = $('#table'); tb.classList.remove('qs-shake'); void tb.offsetWidth; tb.classList.add('qs-shake'); }
     if (mine) buzz(q ? [120, 60, 220] : pts ? [60, 40, 60] : 25);
     if (!pts) return;
     const badge = document.querySelector('#pl-' + posOf(g.trickWinner) + ' .badge');
     if (!badge) return;
-    if (q) queenFx(badge); else heartsFx(badge, pts, mine);
+    if (!q) heartsFx(badge, pts, mine);
     const r = badge.getBoundingClientRect();
     const pop = h('div', 'pts-pop' + (q ? ' big' : ''), '+' + pts);
     pop.style.left = (r.left + r.width / 2) + 'px';
@@ -3747,6 +3812,7 @@ body.on-menu .topbar { background: transparent; border-bottom-color: transparent
     renderScoreboard(st);
     renderModals(st);
     recordStats(st);
+    queenPlayed(st);
     trickEffects(st);
     updateSelection();
 
